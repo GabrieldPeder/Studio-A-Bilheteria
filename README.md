@@ -10,6 +10,9 @@ assets/
   css/main.css         # Tema, layout responsivo e estilos de impressão
   js/config.js         # Configurações públicas do Firebase e EmailJS
   js/ocupacao.js       # Cópia pública do mapa, sem dados de compradores
+  js/alunos.js         # Regras do cadastro de alunos e leitura da planilha
+  js/alunos-tela.js    # Aba Alunos
+  vendor/              # Leitor de Excel (read-excel-file, licença MIT)
   js/app.js            # Regras da bilheteria, Firebase, check-in e geração de PDF
 ```
 
@@ -22,6 +25,7 @@ A separação mantém o comportamento atual, mas torna cada responsabilidade mai
 | `config` | Todos | Espetáculos, sessões, preços e layout da sala |
 | `ocupacao` | Todos | Situação de cada cadeira, sem dados do comprador |
 | `seats`, `history`, `waitlist` | Só com login | Vendas, histórico e lista de espera |
+| `alunos`, `turmas` | Só com login | Matrículas, sessões de cada turma e exceções |
 
 Só quem tem login grava. As regras estão em `database.rules.json`, mas **publicar o site não publica as regras**: elas são coladas no console do Firebase.
 
@@ -34,6 +38,12 @@ Faça fora do horário de venda, com os outros aparelhos fechados:
 3. Publique o site (merge na `main`) logo em seguida. Até lá, o mapa do site antigo não carrega para o público.
 4. Abra o site, entre como equipe uma vez e confira o mapa público. Esse login cria a cópia pública.
 5. Recarregue a página em todos os aparelhos antes de voltar a vender.
+
+## Matrículas
+
+Na aba **Alunos**, importe o Excel (.xlsx) ou CSV das matrículas. A planilha é lida no próprio navegador, e nada é gravado antes da conferência. Importar de novo atualiza turmas e contatos, sem mexer em sessões marcadas nem exceções.
+
+> **Nunca coloque planilhas de alunos neste repositório**: ele é público.
 
 ## Testes
 

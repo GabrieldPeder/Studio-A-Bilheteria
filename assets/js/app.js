@@ -12,7 +12,7 @@ if(FIREBASE_READY){
     currentUser = user;
     updateAuthStatus();
     if(user) onStaffReady();
-    else { SEATS_CACHE = {}; reportCache = {}; } // dados de compradores não ficam na memória após sair
+    else { SEATS_CACHE = {}; reportCache = {}; limparAlunos(); } // dados de compradores não ficam na memória após sair
     if(currentTab!=='publico'){ switchTab(currentTab); }
   });
 }
@@ -1999,6 +1999,7 @@ function addCheckinLog(seatId, found, seat, kind){
 
 function switchTab(tab){
   if(currentTab==='checkin' && tab!=='checkin'){ stopScanner(); }
+  if(currentTab==='alunos' && tab!=='alunos'){ detachAlunos(); }
   if(currentTab==='publico' && tab!=='publico'){ stopCountdown(); }
   if(currentTab==='painel' && tab!=='painel'){ selectionMode = false; selectedSeats.clear(); }
   currentTab = tab;
@@ -2006,6 +2007,7 @@ function switchTab(tab){
   if(tab==='painel') renderPainel();
   else if(tab==='publico') renderPublico();
   else if(tab==='checkin') renderCheckin();
+  else if(tab==='alunos') renderAlunos();
   else if(tab==='pdfs') renderPdfLookup();
   else renderConfig();
 }
