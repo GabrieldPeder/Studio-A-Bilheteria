@@ -1,17 +1,35 @@
 {
   "rules": {
-    "config": { ".read": true, ".write": "auth != null" },
+    "config": {
+      ".read": true,
+      ".write": "auth != null"
+    },
     "ocupacao": {
       ".read": true,
-      ".write": "auth != null",
-      "$sessao": {
-        "$cadeira": {
-          "$campo": { ".validate": "$campo === 'status' || $campo === 'extra' || $campo === 'extraNumber'" }
+      "$sessionId": {
+        ".write": "auth != null",
+        "$seatId": {
+          "$campo": {
+            ".validate": "$campo === 'status' || $campo === 'extra' || $campo === 'extraNumber'"
+          }
         }
       }
     },
-    "seats": { ".read": "auth != null", ".write": "auth != null" },
-    "history": { ".read": "auth != null", ".write": "auth != null" },
-    "waitlist": { ".read": "auth != null", ".write": "auth != null" }
+    "seats": {
+      ".read": "auth != null",
+      "$sessionId": {
+        ".write": "auth != null"
+      }
+    },
+    "waitlist": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "history": {
+      ".read": "auth != null",
+      "$sessionId": {
+        ".write": "auth != null"
+      }
+    }
   }
 }
