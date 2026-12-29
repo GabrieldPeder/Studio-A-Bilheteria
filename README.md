@@ -9,10 +9,37 @@ index.html             # Estrutura da página e carregamento das dependências
 assets/
   css/main.css         # Tema, layout responsivo e estilos de impressão
   js/config.js         # Configurações públicas do Firebase e EmailJS
+  js/ocupacao.js       # Cópia pública do mapa, sem dados de compradores
   js/app.js            # Regras da bilheteria, Firebase, check-in e geração de PDF
 ```
 
 A separação mantém o comportamento atual, mas torna cada responsabilidade mais simples de localizar. O `index.html` carrega `config.js` antes de `app.js`, pois o aplicativo depende das configurações de integrações.
+
+## Dados e privacidade
+
+| Caminho no Firebase | Quem lê | Conteúdo |
+| --- | --- | --- |
+| `config` | Todos | Espetáculos, sessões, preços e layout da sala |
+| `ocupacao` | Todos | Situação de cada cadeira, sem dados do comprador |
+| `seats`, `history`, `waitlist` | Só com login | Vendas, histórico e lista de espera |
+
+Só quem tem login grava. As regras estão em `database.rules.json`, mas **publicar o site não publica as regras**: elas são coladas no console do Firebase.
+
+### Publicar esta mudança pela primeira vez
+
+Faça fora do horário de venda, com os outros aparelhos fechados:
+
+1. Em **Authentication → Settings → User actions**, desative a criação de contas (sign-up). As regras confiam em qualquer conta logada. Em **Authentication → Users**, confira se só há pessoas da equipe.
+2. Em **Realtime Database → Regras**, guarde uma cópia das regras atuais, cole o conteúdo de `database.rules.json` e publique.
+3. Publique o site (merge na `main`) logo em seguida. Até lá, o mapa do site antigo não carrega para o público.
+4. Abra o site, entre como equipe uma vez e confira o mapa público. Esse login cria a cópia pública.
+5. Recarregue a página em todos os aparelhos antes de voltar a vender.
+
+## Testes
+
+```bash
+node --test
+```
 
 ## Desenvolvimento local
 
