@@ -12,7 +12,9 @@ const Zap = (()=>{
     if(n.length === 10 || n.length === 11) return '55'+n;
     return (n.length === 12 || n.length === 13) && n.startsWith('55') ? n : '';
   }
-  const link = (tel, texto)=> 'https://wa.me/'+telefone(tel)+'?text='+encodeURIComponent(texto);
+  // O WhatsApp do computador troca por "�" os emojis que chegam pelo link; sem eles a mensagem chega inteira.
+  const semEmoji = t => String(t).replace(/[\u{10000}-\u{10FFFF}\u2600-\u27BF\uFE0F\u200D]/gu, '').replace(/[ \t]+$/gm, '').replace(/^[ \t]+/gm, '');
+  const link = (tel, texto)=> 'https://wa.me/'+telefone(tel)+'?text='+encodeURIComponent(semEmoji(texto));
 
   function dataBR(d, comDia){
     if(!d) return '';
@@ -51,21 +53,31 @@ const Zap = (()=>{
   /* ----- Mensagens ----- */
   function mensagemIngresso(i, url){
     const varios = i.cadeiras.length > 1, nome = (i.nome||'').trim().split(/\s+/)[0];
-    return `Olá${nome?', '+nome:''}! ${varios?'Seus ingressos':'Seu ingresso'} do Studio A 🎭\n\n*${i.show}*\n${quando(i.data, i.hora)}\n${varios?'Cadeiras':'Cadeira'}: *${i.cadeiras.map(c=>c.label).join(', ')}*\n\nAbra o link e mostre o QR Code na entrada. Não repasse: ele vale como ingresso.\n${url}`;
+    return `Olá${nome?', '+nome:''}! ${varios?'Seus ingressos':'Seu ingresso'} do Studio A\n\n*${i.show}*\n${quando(i.data, i.hora)}\n${varios?'Cadeiras':'Cadeira'}: *${i.cadeiras.map(c=>c.label).join(', ')}*\n\nAbra o link e mostre o QR Code na entrada. Não repasse: ele vale como ingresso.\n${url}`;
   }
+  const lista = nomes => nomes.length < 2 ? (nomes[0]||'') : nomes.slice(0,-1).join(', ')+' e '+nomes[nomes.length-1];
   function comunicado(d){
     const linhas = [
-      d.dia && `📅 Dia: ${dataBR(d.dia, true)}`, d.horario && `🕐 Horário: ${d.horario}`, d.local && `📍 Local: ${d.local}`, d.limite && `🎟️ Limite: ${d.limite} por aluno`
+      d.dia && `*Dia:* ${dataBR(d.dia, true)}`, d.horario && `*Horário:* ${d.horario}`, d.local && `*Local:* ${d.local}`, d.limite && `*Limite:* ${d.limite} ingressos por aluno`
     ].filter(Boolean);
-    return `Olá, famílias da turma *{turma}*! 🩰\n\nVem aí a venda dos ingressos de *${d.show}* (${quando(d.data, d.hora)}).\n\n${linhas.join('\n')}${d.obs?'\n\n'+d.obs:''}\n\nEsperamos vocês!\nStudio A`;
+    const t = (d.turmas||[]).map(x=>`*${x}*`);
+    return `Olá, famílias ${t.length > 1 ? 'das turmas' : 'da turma'} ${lista(t)}!\n\nVem aí a venda dos ingressos de *${d.show}* (${quando(d.data, d.hora)}).\n\n${linhas.join('\n')}${d.obs?'\n\n'+d.obs:''}\n\nEsperamos vocês!\nStudio A`;
   }
-  const paraTurma = (texto, turma)=> texto.split('{turma}').join(turma);
+  // A saudação às turmas não serve para uma pessoa só.
+  const paraAluno = (texto, nome)=> texto.replace(/^Olá, famílias .*$/m, ()=> `Olá! Mensagem para a família de *${nome}*.`);
+  // Aviso de data estranha ('' = tudo certo). Datas em AAAA-MM-DD.
+  function conferirDia(dia, sessao, hoje){
+    if(!dia) return '';
+    if(dia < hoje) return `${dataBR(dia, true)} já passou. Confira o ano.`;
+    if(sessao && dia > sessao) return `${dataBR(dia, true)} é depois do espetáculo (${dataBR(sessao)}).`;
+    return '';
+  }
   // Dança na sessão, mas nenhuma das turmas dele está entre as que vão receber no grupo.
   function foraDosGrupos(sessao, escolhidas, alunos, turmas){
     const A = typeof Alunos !== 'undefined' ? Alunos : require('./alunos.js').Alunos;
     return Object.keys(alunos).filter(id=> A.participa(alunos[id], sessao, turmas)['dança'] && !A.turmasDo(alunos[id]).some(t=>escolhidas.includes(t)))
       .sort((a,b)=> String(alunos[a].nome).localeCompare(String(alunos[b].nome), 'pt-BR'));
   }
-  return { telefone, link, dataBR, quando, codificar, decodificar, qr, mensagemIngresso, comunicado, paraTurma, foraDosGrupos };
+  return { telefone, link, dataBR, quando, codificar, decodificar, qr, mensagemIngresso, comunicado, paraAluno, conferirDia, foraDosGrupos };
 })();
 if(typeof module !== 'undefined') module.exports = { Zap };

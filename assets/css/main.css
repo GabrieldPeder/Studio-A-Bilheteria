@@ -446,3 +446,6 @@
   .cm-botoes{display:flex; gap:8px; flex:none;} .cm-ok{color:#8fe0b0;}
   .field .al-turmas label{white-space:nowrap; text-transform:none;} .field .al-turmas input{flex:none; width:17px; min-width:17px; padding:0;}
   .al-modal .pt-h{font-family:'Work Sans',sans-serif; font-size:15px; margin:20px 0 8px;}
+  .cm-grupos{background:var(--bg-panel-2); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin-top:6px; font-size:14px;} .cm-grupos p{margin:4px 0;} .cm-grupos ul{margin:6px 0 14px; padding-left:20px;} .cm-grupos .cm-botoes{flex-wrap:wrap; margin-bottom:8px;}
+  #cmData:empty{display:none;}
+  #cmRefazer[hidden]{display:none;} #cmRefazer{margin-top:8px;}
