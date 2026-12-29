@@ -35,7 +35,7 @@ function boot(initial = {}, { deny = () => false } = {}) {
     APP_CONFIG:{ firebase:{ apiKey:'x' }, emailjs:{ publicKey:'SUA_PUBLIC_KEY' } } };
   ctx.window = ctx;
   vm.createContext(ctx);
-  vm.runInContext(read('ocupacao.js'), ctx);
+  ['ocupacao.js', 'alunos.js', 'alunos-tela.js'].forEach(f => vm.runInContext(read(f), ctx));
   vm.runInContext(read('app.js').split('/* ---------- PWA')[0], ctx);
   const run = s => vm.runInContext(s, ctx);
   return { data, reads, nodes, run, get, login: () => authCb({ email:'equipe@x' }), logout: () => authCb(null) };

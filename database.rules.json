@@ -30,6 +30,18 @@
       "$sessionId": {
         ".write": "auth != null"
       }
+    },
+    "turmas": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null"
+      }
+    },
+    "alunos": {
+      ".read": "auth != null",
+      "$id": {
+        ".write": "auth != null"
+      }
     }
   }
 }
