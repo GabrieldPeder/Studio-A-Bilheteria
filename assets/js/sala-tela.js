@@ -46,6 +46,20 @@ async function garantirNumeros(ids){
   showToast('Etiqueta nova: '+novos.map(id=>seatDisplayLabel(id)).join(', '));
 }
 
+// No Painel: cadeiras liberadas só nesta sessão, com a numeração ainda aberta, ficam sem número.
+function cadeirasSemNumero(seats){
+  const { map } = computeSeatNumberMap();
+  return todasAsCadeiras().filter(id=> map[id]==null && !['aluno','indisponivel'].includes(effectiveSeatStatus(seats, id)));
+}
+function avisarSemNumero(seats){
+  const box = document.getElementById('semNumeroArea');
+  if(!box) return;
+  const n = cadeirasSemNumero(seats).length;
+  box.innerHTML = !n ? '' : `<div class="sala-num" style="margin:12px 0;"><div><b>${n} ${n===1?'cadeira está':'cadeiras estão'} sem número</b><small>${n===1?'Foi liberada':'Foram liberadas'} só nesta sessão. Para numerar igual às etiquetas, use este mapa em toda a sala.</small></div><button class="btn gold tiny" type="button">Usar este mapa na sala</button></div>`;
+  if(n) box.querySelector('button').addEventListener('click', ()=> numeracaoTravada()
+    ? garantirNumeros(cadeirasSemNumero(seats)).then(renderPainel) : copiarSalaDaSessao(currentSessionId));
+}
+
 /* ----- Editor em Configurações ----- */
 function renderSala(){
   const area = document.getElementById('salaArea');
@@ -119,7 +133,7 @@ async function copiarSalaDaSessao(sessionId){
     updates['config/sala/'+id] = marcaDaSala(id, effectiveSeatStatus(seats, id)==='aluno' ? 'aluno' : 'livre');
     limparMarcasSoltas(updates, id, [sessionId]);
   });
-  if(await gravarSala(updates)){ showToast('Mapa da sala atualizado'); renderConfig(); }
+  if(await gravarSala(updates)){ showToast('Mapa da sala atualizado'); if(currentTab==='painel') renderPainel(); else renderConfig(); }
 }
 
 /* ---------- Aviso de versão nova ---------- */

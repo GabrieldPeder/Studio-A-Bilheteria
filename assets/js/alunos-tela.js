@@ -254,9 +254,11 @@ function abrirImportacao(){
       return;
     }
     if(abas.length < 2){ corpo.innerHTML = '<div id="im_dados"></div>'; mostrarAba(abas[0] ? abas[0].linhas : []); return; }
-    corpo.innerHTML = `<div class="field"><label for="im_aba">Aba da planilha</label><select id="im_aba">${abas.map((a,i)=>`<option value="${i}">${escapeHtml(a.nome)}</option>`).join('')}</select></div><div id="im_dados"></div>`;
-    corpo.querySelector('#im_aba').addEventListener('change', e=> mostrarAba(abas[+e.target.value].linhas));
-    mostrarAba(abas[0].linhas);
+    corpo.innerHTML = `<div class="field"><label for="im_aba">Aba da planilha</label><select id="im_aba"><option value="todas">Todas as abas (cada aba é uma turma)</option>${abas.map((a,i)=>`<option value="${i}">${escapeHtml(a.nome)}</option>`).join('')}</select></div><div id="im_dados"></div>`;
+    corpo.querySelector('#im_aba').addEventListener('change', e=> mostrarAba(e.target.value==='todas' ? Alunos.juntarAbas(abas) : abas[+e.target.value].linhas));
+    const porAba = Alunos.umaAbaPorTurma(abas);
+    corpo.querySelector('#im_aba').value = porAba ? 'todas' : '0';
+    mostrarAba(porAba ? Alunos.juntarAbas(abas) : abas[0].linhas);
   });
   function mostrarAba(linhas){
     const dadosBox = corpo.querySelector('#im_dados');

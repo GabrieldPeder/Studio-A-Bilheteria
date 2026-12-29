@@ -434,3 +434,6 @@
   .pt-acao{display:block; width:100%; min-height:64px; margin-top:10px; border:0; border-radius:14px; background:#1c9a53; color:#fff; font:700 21px 'Work Sans',sans-serif; cursor:pointer;}
   .pt-acao.fraca{background:transparent; border:1px solid rgba(255,255,255,.4); font-size:16px; min-height:50px; font-weight:500;} .pt-acao:disabled{opacity:.5;}
   .pt-toque{opacity:.85; font-size:15px!important;}
+
+  .va-item2{grid-template-columns:52px minmax(0,1fr);}
+  #bsAluno small.al-aviso{display:block; margin-top:6px; color:#f0c419; font-size:12px;}

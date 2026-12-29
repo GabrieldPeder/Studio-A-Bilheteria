@@ -62,7 +62,26 @@ const Alunos = (()=>{
   // Primeira linha com cara de título (planilhas costumam ter o nome da escola em cima).
   function linhaDeTitulos(linhas){
     const i = linhas.slice(0,15).findIndex(l=> Object.values(acharColunas(l)).filter(c=>c>=0).length >= 2);
-    return Math.max(0, i);
+    if(i >= 0) return i;
+    // Só a coluna do nome: aceita a primeira linha que a tenha.
+    return Math.max(0, linhas.slice(0,15).findIndex(l=> l.length < 4 && acharColunas(l).nome >= 0));
+  }
+
+  // Planilha com uma aba por turma: junta tudo numa lista só, com o nome da aba como turma.
+  const TITULOS = ['Nome','Turma','Responsável','Telefone','E-mail'];
+  function juntarAbas(abas){
+    const linhas = [TITULOS];
+    abas.forEach(a=>{
+      const t = linhaDeTitulos(a.linhas), col = acharColunas(a.linhas[t] || []);
+      if(col.nome < 0) return;
+      const v = (l,c)=> col[c] >= 0 ? limpo(l[col[c]]) : '';
+      a.linhas.slice(t+1).forEach(l=>{ if(v(l,'nome')) linhas.push([v(l,'nome'), v(l,'turma') || limpo(a.nome), v(l,'responsavel'), v(l,'telefone'), v(l,'email')]); });
+    });
+    return linhas;
+  }
+  // Parece uma aba por turma: duas ou mais abas com nome de aluno e sem coluna de turma.
+  function umaAbaPorTurma(abas){
+    return abas.filter(a=>{ const c = acharColunas(a.linhas[linhaDeTitulos(a.linhas)] || []); return c.nome >= 0 && c.turma < 0; }).length >= 2;
   }
 
   /* ---------- Importação ---------- */
@@ -118,6 +137,6 @@ const Alunos = (()=>{
     resumo.foraDaPlanilha = Object.keys(alunos).filter(id=> !usados.has(id) && turmasDo(alunos[id]).length).map(id=>alunos[id].nome);
     return { updates, resumo };
   }
-  return { norm, turmasDo, participa, novaMarcacao, decodificar, lerCsv, acharColunas, linhaDeTitulos, planejar };
+  return { norm, turmasDo, participa, novaMarcacao, decodificar, lerCsv, acharColunas, linhaDeTitulos, juntarAbas, umaAbaPorTurma, planejar };
 })();
 if(typeof module !== 'undefined') module.exports = { Alunos };
