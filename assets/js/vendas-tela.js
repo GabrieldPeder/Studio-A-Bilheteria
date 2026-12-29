@@ -90,6 +90,53 @@ function preencherContato(overlay, seletores, id){
   Object.entries(seletores).forEach(([campo, sel])=>{ const el = overlay.querySelector(sel); if(el && !el.value.trim()) el.value = c[campo]; });
 }
 
+/* ----- Campo "Alunos" ao alterar vários assentos: um ou mais, com os ingressos divididos ----- */
+function montarCampoAlunos(box, { cadeiras, ignorar, aoEscolher }){
+  let ids = [], donos = [];
+  const map = computeSeatNumberMap().map;
+  const repartir = ()=>{ donos = ids.length ? Vendas.distribuir(cadeiras, ids, contextoVenda(ignorar)) : []; };
+  box.innerHTML = `<div data-parte="chips"></div><input type="text" class="va-campo" autocomplete="off" placeholder="Clique para ver a lista ou digite o nome…" aria-label="Alunos a quem pertencem os ingressos"/><div class="va-lista" hidden></div><div data-parte="divisao"></div>`;
+  const input = box.querySelector('input'), lista = box.querySelector('.va-lista');
+  const chips = box.querySelector('[data-parte=chips]'), divisao = box.querySelector('[data-parte=divisao]');
+  const avisar = ()=>{
+    const ctx = contextoVenda(ignorar), el = divisao.querySelector('[data-avisos]');
+    if(!el) return;
+    el.innerHTML = ids.flatMap(id=>{
+      const n = donos.filter(d=>d===id).length, a = [];
+      if(n > ctx.saldo(id)) a.push(`passa do saldo em ${n-Math.max(0,ctx.saldo(id))} (cortesia não conta)`);
+      if(n && !ctx.danca(id)) a.push('não consta nesta sessão');
+      return a.map(t=>`<small class="al-aviso">⚠️ ${escapeHtml(ALUNOS[id].nome)} ${t}</small>`);
+    }).join('');
+  };
+  const desenhar = ()=>{
+    const ctx = contextoVenda(ignorar), irmaos = ids.length ? Vendas.irmaos(ids, ALUNOS).slice(0,6) : [];
+    chips.innerHTML = ids.map(id=>`<div class="va-chip"><span><b>${escapeHtml(ALUNOS[id].nome)}</b><small>${escapeHtml(nomesTurmas(id))} · saldo ${ctx.saldo(id)}</small></span><button type="button" class="btn ghost tiny" data-sair="${id}" aria-label="Tirar ${escapeHtml(ALUNOS[id].nome)}">✕</button></div>`).join('')
+      + (irmaos.length ? `<p class="note">Mesmo responsável ou telefone: ${irmaos.map(id=>`<button type="button" class="btn ghost tiny" data-juntar="${id}">+ ${escapeHtml(ALUNOS[id].nome)}</button>`).join(' ')}</p>` : '');
+    input.placeholder = ids.length ? '+ Adicionar outro aluno…' : 'Clique para ver a lista ou digite o nome…';
+    divisao.innerHTML = ids.length > 1 ? `<div class="va-itens" style="margin-top:8px;">${cadeiras.map((c,i)=>`<div class="va-item va-item2"><b>${escapeHtml(seatDisplayLabel(c,map))}</b><select data-dono="${i}" aria-label="Aluno da cadeira ${escapeHtml(seatDisplayLabel(c,map))}">${ids.map(id=>`<option value="${id}" ${id===donos[i]?'selected':''}>${escapeHtml(ALUNOS[id].nome)}</option>`).join('')}</select></div>`).join('')}</div><div data-avisos aria-live="polite"></div>` : ids.length ? '<div data-avisos aria-live="polite"></div>' : '';
+    avisar();
+  };
+  const entrar = id=>{ if(!ids.includes(id)) ids.push(id); input.value = ''; lista.hidden = true; repartir(); desenhar(); if(ids.length===1 && aoEscolher) aoEscolher(id); };
+  const listar = ()=>{
+    const ctx = contextoVenda(ignorar), achados = buscarAlunos(input.value, ids);
+    const ordem = input.value.trim() ? achados : achados.filter(ctx.danca).concat(achados.filter(x=>!ctx.danca(x)));
+    lista.hidden = false;
+    lista.innerHTML = ordem.map(x=>linhaBusca(x, ctx)).join('') || `<p class="note">${Object.keys(ALUNOS).length ? 'Nenhum aluno com esse nome.' : 'Nenhum aluno cadastrado. Cadastre na aba Alunos.'}</p>`;
+  };
+  input.addEventListener('focus', listar);
+  input.addEventListener('input', listar);
+  lista.addEventListener('click', e=>{ const b = e.target.closest('[data-escolher]'); if(b) entrar(b.dataset.escolher); });
+  chips.addEventListener('click', e=>{
+    const b = e.target.closest('button');
+    if(!b) return;
+    if(b.dataset.juntar) entrar(b.dataset.juntar);
+    else { ids = ids.filter(x=>x!==b.dataset.sair); repartir(); desenhar(); }
+  });
+  divisao.addEventListener('change', e=>{ if(e.target.dataset.dono !== undefined){ donos[e.target.dataset.dono] = e.target.value; avisar(); } });
+  // Dono de cada cadeira, na ordem recebida ('' = nenhum aluno escolhido).
+  return { donos: ()=> cadeiras.map((_,i)=> donos[i] || '') };
+}
+
 /* ----- Caixa da venda no Painel ----- */
 function montarVenda(){
   const area = document.getElementById('vendaAlunoArea');

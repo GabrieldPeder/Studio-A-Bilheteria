@@ -60,3 +60,9 @@ test('planilha sem turma não apaga a turma do aluno', () => {
   const p = Alunos.planejar([['Ana','','','','']], col, { a1:{ nome:'Ana', turmas:{ gr:true } } }, turmas, ids());
   assert.deepEqual(p.updates, {});
 });
+test('uma aba por turma: o nome da aba vira a turma', () => {
+  const abas = [{ nome:'Ballet A', linhas:[['Ballet 2027'],['Aluno','Responsável'],['Ana','Maria'],['','']] }, { nome:'GR', linhas:[['Nome'],['Ana'],['Bia']] }, { nome:'Resumo', linhas:[['Total','3']] }];
+  assert.equal(Alunos.umaAbaPorTurma(abas), true);
+  assert.deepEqual(Alunos.juntarAbas(abas).slice(1), [['Ana','Ballet A','Maria','',''],['Ana','GR','','',''],['Bia','GR','','','']]);
+  assert.equal(Alunos.umaAbaPorTurma([{ nome:'Lista', linhas:[['Aluno','Turma'],['Ana','GR']] }, { nome:'Notas', linhas:[['x']] }]), false);
+});

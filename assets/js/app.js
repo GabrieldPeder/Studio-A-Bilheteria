@@ -663,6 +663,7 @@ async function renderPainel(){
       <button class="btn ghost tiny" id="btnBuscar">Buscar</button>
     </div>
     <div id="foundResults"></div>
+    <div id="semNumeroArea"></div>
     <div id="mapArea"><div class="empty">Carregando…</div></div>
     <div id="summaryArea"></div>
     <div id="showReportArea"></div>
@@ -707,6 +708,7 @@ async function renderPainel(){
     const mapArea = document.getElementById('mapArea');
     if(!mapArea) return;
     conferirSelecaoDaVenda(seats);
+    avisarSemNumero(seats);
     const foundNow = findShowAndSession(currentSessionId);
     const overview = document.getElementById('sessionOverviewArea');
     if(overview) overview.innerHTML = renderSessionOverview(seats, foundNow);
@@ -770,12 +772,13 @@ function renderSelectionToolbar(){
 
 function openBulkStatusModal(){
   if(!selectedSeats.size) return;
-  const ids = Array.from(selectedSeats).sort();
+  const numeros = computeSeatNumberMap().map;
+  const ids = Array.from(selectedSeats).sort((a,b)=> (numeros[a]||999)-(numeros[b]||999));
   const overlay = document.createElement('div');
   overlay.className = 'overlay';
   overlay.innerHTML = `<div class="modal">
     <h3>Alterar ${ids.length} assentos</h3>
-    <div class="sub">Assentos: ${ids.join(', ')}</div>
+    <div class="sub">Assentos: ${escapeHtml(ids.map(id=>seatDisplayLabel(id, numeros)).join(', '))}</div>
     <div class="status-choices" style="margin-top:14px;">
       <label><input type="radio" name="bulkSt" value="livre" checked><span>Livre</span></label>
       <label><input type="radio" name="bulkSt" value="vendido"><span>Vendido</span></label>
@@ -786,7 +789,7 @@ function openBulkStatusModal(){
     <div id="bulkBuyerFields" style="display:none;">
       <p class="note" style="margin-top:-2px;">Os mesmos dados serão aplicados a todos os ingressos selecionados.</p>
       <div class="field"><label>Nome do comprador</label><input id="bsNome" placeholder="Ex: Maria Silva"/></div>
-      <div class="field"><label>Aluno</label><div id="bsAluno"></div></div>
+      <div class="field"><label>Alunos (pode escolher mais de um)</label><div id="bsAluno"></div></div>
       <div class="field"><label>Telefone</label><input id="bsTel" placeholder="(00) 00000-0000"/></div>
       <div class="field"><label>E-mail</label><input id="bsEmail" type="email" placeholder="nome@exemplo.com"/></div>
       <div class="field"><label>Observação</label><textarea id="bsObs" rows="2" placeholder="Opcional"></textarea></div>
@@ -803,7 +806,7 @@ function openBulkStatusModal(){
   const antes = {};
   ids.forEach(id=>{ const d = (SEATS_CACHE[currentSessionId]||{})[id]; antes[id] = d ? Object.assign({}, d) : null; });
   const ignorar = new Set(ids.map(id=>currentSessionId+'/'+id));
-  const campoAluno = montarCampoAluno(overlay.querySelector('#bsAluno'), { ignorar,
+  const campoAluno = montarCampoAlunos(overlay.querySelector('#bsAluno'), { cadeiras:ids, ignorar,
     aoEscolher: id=> preencherContato(overlay, { nome:'#bsNome', telefone:'#bsTel', email:'#bsEmail' }, id) });
   overlay.querySelectorAll('input[name="bulkSt"]').forEach(r=>r.addEventListener('change', ()=>{
     buyerFields.style.display = r.checked && (r.value==='vendido' || r.value==='convidado') ? 'block' : 'none';
@@ -830,12 +833,12 @@ function openBulkStatusModal(){
     const by = currentUser ? currentUser.email : '?';
     // Grava assento por assento e, se algo falhar, mostra o erro real do Firebase.
     if(status==='vendido' || status==='convidado'){
-      const aluno = campoAluno.valor();
-      const itens = Vendas.foraDaRegra(ids.map(id=>({ seat:id, alunoId:aluno.alunoId, cortesia:status==='convidado' })), contextoVenda(ignorar));
+      const donos = campoAluno.donos();
+      const itens = Vendas.foraDaRegra(ids.map((id,i)=>({ seat:id, alunoId:donos[i], cortesia:status==='convidado' })), contextoVenda(ignorar));
       const novas = {};
       itens.forEach(x=>{
         // Sem aluno escolhido aqui, cada cadeira mantém o que já tinha.
-        novas[x.seat] = Vendas.editar(antes[x.seat], Object.assign({status,nome,telefone,email,obs}, aluno.alunoId ? Object.assign({fora:x.fora}, aluno) : {}));
+        novas[x.seat] = Vendas.editar(antes[x.seat], Object.assign({status,nome,telefone,email,obs}, x.alunoId ? { fora:x.fora, alunoId:x.alunoId, alunoNome:ALUNOS[x.alunoId].nome } : {}));
       });
       if(!await gravarCadeiras(currentSessionId, novas, antes)){ btn.disabled = false; return; }
       overlay.remove(); selectedSeats.clear();
