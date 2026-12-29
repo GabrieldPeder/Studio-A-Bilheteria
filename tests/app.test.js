@@ -28,7 +28,7 @@ function boot(initial = {}, { deny = () => false, ok = () => true } = {}) {
     on: (_, cb, err) => { reads.push(p); if (deny(p)) return err?.(new Error('PERMISSION_DENIED')); listeners.push([p, cb]); cb(snap(p)); },
     off() {}
   });
-  const el = () => ({ classList:{ toggle(){}, add(){}, remove(){} }, style:{}, addEventListener(){}, querySelector:() => null, innerHTML:'', textContent:'', src:'' });
+  const el = () => ({ classList:{ toggle(){}, add(){}, remove(){} }, style:{}, addEventListener(){}, remove(){}, setAttribute(){}, querySelector:() => null, innerHTML:'', textContent:'', src:'' });
   let authCb;
   const ctx = { console:{ ...console, error(){} }, structuredClone, crypto:globalThis.crypto, Uint8Array, confirm:m => { confirms.push(m); return ok(m); }, setTimeout:() => 0, clearTimeout(){}, setInterval:() => 0, clearInterval(){},
     requestAnimationFrame(){}, addEventListener(){}, navigator:{},
@@ -37,7 +37,7 @@ function boot(initial = {}, { deny = () => false, ok = () => true } = {}) {
     APP_CONFIG:{ firebase:{ apiKey:'x' }, emailjs:{ publicKey:'SUA_PUBLIC_KEY' } } };
   ctx.window = ctx;
   vm.createContext(ctx);
-  ['ocupacao.js', 'numeracao.js', 'sala-tela.js', 'alunos.js', 'alunos-tela.js', 'vendas.js', 'vendas-tela.js'].forEach(f => vm.runInContext(read(f), ctx));
+  ['ocupacao.js', 'numeracao.js', 'sala-tela.js', 'alunos.js', 'alunos-tela.js', 'vendas.js', 'vendas-tela.js', 'portaria.js', 'portaria-tela.js'].forEach(f => vm.runInContext(read(f), ctx));
   vm.runInContext(read('app.js').split('/* ---------- PWA')[0], ctx);
   const run = s => vm.runInContext(s, ctx);
   return { data, confirms, reads, nodes, run, get, login: () => authCb({ email:'equipe@x' }), logout: () => authCb(null) };
@@ -126,19 +126,19 @@ test('aba antiga salvando preço não apaga a numeração; configuração não l
   await b.run('loadConfig()'); await b.run('saveConfig()');
   assert.equal(b.get('config/shows/0/name'), 'Wicked');
 });
-test('check-in: código certo entra; antigo, adivinhado e liberado não; digitado funciona', async () => {
-  const novo = { ...maria, codigo:'K7QM2XPD' };
-  const a = boot({ config, seats:{ s1:{ B5:novo, B6:maria } } });
-  await a.run('loadConfig()');
-  const scan = async (t, d) => { await a.run(`handleScannedText(${JSON.stringify(t)}, ${!!d})`); return a.nodes.scanResult.innerHTML; };
-  assert.match(await scan('STUDIOA|s1-B5'), /não vale mais/);
-  assert.match(await scan('STUDIOA|s1-B5-AAAA2222'), /não vale mais/);
-  assert.equal(a.get('seats/s1/B5').checkin, undefined);
-  assert.match(await scan('k7qm-2xpd', true), /Entrada confirmada.*B22/);
-  assert.match(await scan('STUDIOA|s1-B5-K7QM2XPD'), /Já tinha dado entrada/);
-  assert.match(await scan('STUDIOA|s1-B6'), /Entrada confirmada/);
-  assert.match(await scan('STUDIOA|s1-C1-K7QM2XPD'), /não consta/);
-  assert.match(await scan('https://x'), /não é um ingresso/);
+test('portaria: entra a família, recusa o resto e grava só o check-in', async () => {
+  const f = { ...maria, codigo:'K7QM2XPD' };
+  const a = boot({ config, seats:{ s1:{ B5:f, B6:{ ...maria, codigo:'AAAA2222' }, C1:{ status:'vendido', nome:'Zé' } } }, ocupacao:{ s1:{} } });
+  await a.run('loadConfig()'); a.login(); a.run(`currentTab = 'checkin'; renderCheckin()`);
+  a.run(`tela = []; ptResultado = (tom, titulo) => { tela.push(tom + ': ' + titulo); }; mostradas = []; mostrarFamilia = r => mostradas.push(r)`);
+  a.run(`portariaLer('STUDIOA|s1-B5')`); a.run(`portariaLer('https://x')`); a.run(`portariaLer('STUDIOA|s1-C9-K7QM2XPD')`);
+  assert.equal(a.run('JSON.stringify(tela)'), JSON.stringify(['ruim: Ingresso não vale mais', 'ruim: Não é ingresso', 'ruim: Ingresso não vendido']));
+  a.run(`portariaLer('k7qm-2xpd', true)`);
+  assert.equal(a.run('JSON.stringify(mostradas[0].faltam)'), '["B5","B6"]');
+  a.run(`ptEntrar(['B5','B6'])`); await wait();
+  assert.equal(a.get('seats/s1/B6/checkin'), true); assert.equal(a.get('seats/s1/B6/codigo'), 'AAAA2222'); assert.equal(a.get('seats/s1/C1/checkin'), null);
+  a.run(`tela = []; ptEntrar(['B5'])`);
+  assert.equal(a.run('tela[0]'), 'atencao: Já tinha entrado');
   assert.equal(a.run(`qrTexto('s1','B5')`), 'STUDIOA|s1-B5-K7QM2XPD');
 });
 test('site público não contamina os dados da equipe; sair limpa a memória', async () => {

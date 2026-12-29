@@ -216,12 +216,6 @@
   .note{font-size:12px; color:var(--muted); margin-top:4px;}
   .countdown{text-align:center; font-family:'Cormorant Garamond', serif; font-size:16px; color:var(--pink-soft); margin:4px 0 -4px;}
 
-  .scan-wrap{margin:14px 0;}
-  #scanVideo{width:100%; max-width:420px; border-radius:12px; border:2px solid var(--pink); display:block;}
-  .scan-banner{margin-top:14px; padding:12px 14px; border-radius:10px; font-weight:600; font-size:14px;}
-  .scan-banner.ok{background:rgba(60,180,110,.15); color:#8fe0b0; border:1px solid #3cb46e;}
-  .scan-banner.warn{background:rgba(240,196,25,.15); color:#f0c419; border:1px solid #f0c419;}
-  .scan-banner.invalid{background:rgba(176,48,74,.18); color:#f0a3b3; border:1px solid var(--danger);}
   .checkin-box{display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--bg-panel-2); border:1px solid var(--line); border-radius:8px; padding:9px 12px; font-size:12.5px; color:var(--muted); margin-bottom:14px; flex-wrap:wrap;}
   .checkin-box.in{color:#8fe0b0;}
 
@@ -418,3 +412,25 @@
   .sala-num small{display:block; color:var(--muted); font-size:12px; margin-top:3px;}
   .sala-modos{display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 4px;}
   .aviso-versao{position:sticky; top:0; z-index:60; display:flex; justify-content:center; align-items:center; gap:14px; flex-wrap:wrap; padding:10px 16px; background:#3a0b22; border-bottom:1px solid var(--pink); font-size:14px;}
+
+  /* ---------- Portaria ---------- */
+  .pt .field{width:100%;} .pt select, .pt input{width:100%; font-size:16px;}
+  .pt-topo{margin:14px 0; font-size:17px;} .pt-topo b{font-size:26px; color:var(--pink-soft);} .pt-topo small{display:block; margin-top:8px; font-size:13px;}
+  .pt-grande{width:100%; min-height:64px; font-size:18px;}
+  .pt-cena{position:relative; border-radius:14px; overflow:hidden; background:#000;} .pt-cena[hidden]{display:none;}
+  .pt-cena video{display:block; width:100%; max-height:58vh; object-fit:cover;}
+  .pt-mira{position:absolute; left:50%; top:46%; width:min(56%,240px); aspect-ratio:1; transform:translate(-50%,-50%); border:3px solid rgba(255,255,255,.85); border-radius:18px;}
+  .pt-controles{display:flex; justify-content:space-between; gap:10px; padding:10px; background:var(--bg-panel-2);} .pt-controles .btn{min-height:44px; margin-left:auto;} .pt-controles [hidden]{display:none;}
+  .pt-busca{margin-top:18px;} .pt-h{font-size:15px; margin:20px 0 8px; color:var(--pink-soft);}
+  .pt-resultado{position:fixed; inset:0; z-index:80; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; overflow-y:auto; text-align:center; color:#fff;}
+  .pt-resultado.bom{background:#12713c;} .pt-resultado.atencao{background:#8a5a00;} .pt-resultado.ruim{background:#a3142b;} .pt-resultado.escolha{background:#1f1a22;}
+  .pt-caixa{width:100%; max-width:440px; margin:auto;}
+  .pt-icone{font-size:76px; line-height:1; font-weight:700;} .escolha .pt-icone{display:none;}
+  .pt-resultado h2{font-family:'Work Sans',sans-serif; color:#fff; font-size:30px; line-height:1.2; margin:12px 0;}
+  .pt-resultado p{font-size:18px; margin:8px 0; line-height:1.4;} .pt-resultado .pt-nome{font-size:22px;} .pt-resultado .pt-lugares{font-size:32px; font-weight:700; line-height:1.25;}
+  .pt-lista{display:grid; gap:8px; margin:16px 0; text-align:left;}
+  .pt-lista label{display:flex; align-items:center; gap:14px; min-height:54px; padding:8px 16px; background:rgba(255,255,255,.1); border-radius:12px; font-size:15px; text-transform:none; letter-spacing:0; color:#fff; margin:0; cursor:pointer;}
+  .pt-lista b{font-size:23px;} .pt-lista input{width:24px; height:24px; accent-color:var(--pink); margin:0;}
+  .pt-acao{display:block; width:100%; min-height:64px; margin-top:10px; border:0; border-radius:14px; background:#1c9a53; color:#fff; font:700 21px 'Work Sans',sans-serif; cursor:pointer;}
+  .pt-acao.fraca{background:transparent; border:1px solid rgba(255,255,255,.4); font-size:16px; min-height:50px; font-weight:500;} .pt-acao:disabled{opacity:.5;}
+  .pt-toque{opacity:.85; font-size:15px!important;}
