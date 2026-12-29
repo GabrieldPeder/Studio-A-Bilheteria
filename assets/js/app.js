@@ -59,6 +59,7 @@ const EMAILJS_READY = emailjsConfig.publicKey !== "SUA_PUBLIC_KEY";
 if(EMAILJS_READY && window.emailjs){ emailjs.init(emailjsConfig.publicKey); }
 
 let CONFIG = null;
+let CONFIG_LIDA = false; // só grava a configuração se ela foi lida: senão os valores padrão apagariam os reais
 let SEATS_CACHE = {};
 let currentTab = 'publico';
 let selectionMode = false;
@@ -142,7 +143,7 @@ async function loadConfig(){
   try{
     const snap = await db.ref('config').once('value');
     CONFIG = snap.val();
-    readOk = true;
+    readOk = CONFIG_LIDA = true;
   }catch(e){ CONFIG = null; }
   if(!CONFIG){
     CONFIG = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
@@ -152,12 +153,18 @@ async function loadConfig(){
   if(!CONFIG.shows) CONFIG.shows = [];
   if(!CONFIG.prices) CONFIG.prices = {};
   if(!CONFIG.globalUnavailable) CONFIG.globalUnavailable = {};
+  if(!CONFIG.sala) CONFIG.sala = {};
   loadRoomLayoutFromConfig();
   if(!currentShowId && CONFIG.shows.length) currentShowId = CONFIG.shows[0].id;
   syncCurrentSession();
 }
 async function saveConfig(){
-  try{ await db.ref('config').set(CONFIG); }
+  if(!CONFIG_LIDA){ showToast('As configurações não carregaram. Recarregue a página antes de mudar algo'); return; }
+  // Só o que esta função edita. Numeração, sala e cadeiras fora de uso têm gravação própria: regravar
+  // tudo daqui deixaria uma aba antiga apagar a numeração travada.
+  const partes = {};
+  ['shows','prices','roomLayout','limitePorAluno'].forEach(k=>{ if(CONFIG[k] !== undefined) partes[k] = CONFIG[k]; });
+  try{ await db.ref('config').update(partes); }
   catch(e){ showToast('Erro ao salvar configuração'); }
 }
 async function migrateGlobalUnavailable(){
@@ -258,15 +265,21 @@ async function setGlobalUnavailable(seatId, unavailable){
 function isGlobalUnavailable(seatId){
   return !!(CONFIG.globalUnavailable && CONFIG.globalUnavailable[seatId]);
 }
-let globalUnavailableRef = null;
-function attachGlobalUnavailableListener(){
-  if(globalUnavailableRef) return;
-  globalUnavailableRef = db.ref('config/globalUnavailable');
-  globalUnavailableRef.on('value', snap=>{
-    if(!CONFIG) return;
-    CONFIG.globalUnavailable = snap.val() || {};
-    if(currentTab==='publico') renderPublico();
-    else if(currentTab==='painel' && currentUser) renderPainel();
+let salaRefs = null;
+function attachSalaListener(){
+  if(salaRefs) return;
+  salaRefs = ['globalUnavailable','sala','numeracao'].map(campo=>{
+    const ref = db.ref('config/'+campo);
+    ref.on('value', snap=>{
+      if(!CONFIG) return;
+      const novo = snap.val() || (campo==='numeracao' ? null : {}), atual = CONFIG[campo] || (campo==='numeracao' ? null : {});
+      if(!Vendas.mudou(atual, novo)) return;
+      if(novo) CONFIG[campo] = novo; else delete CONFIG[campo];
+      if(currentTab==='publico') renderPublico();
+      else if(currentTab==='painel' && currentUser) renderPainel();
+      else if(currentTab==='config' && currentUser) renderSala();
+    });
+    return ref;
   });
 }
 function effectiveSeatStatus(seats, seatId){
@@ -343,59 +356,12 @@ function totalUnavailableSeats(){
   });
   return n;
 }
-// Numeração sequencial de cadeiras (1..N) que atravessa as fileiras (A, B, C... Z), sem reiniciar a
-// numeração em cada fileira. Cadeiras marcadas como "Indisponível" (removida globalmente) OU como
-// "Aluno" (reservada, não é vendida ao público) não contam nessa numeração — por isso o número total
-// muda dinamicamente ao adicionar/remover cadeiras ou ao liberar/reservar uma cadeira de aluno.
-// "seats" é opcional: se não for passado, usa os dados da sessão atualmente selecionada.
-// Numeração sequencial normal (1..N), pulando indisponíveis e alunos. Cadeiras marcadas como
-// "extra" (ver markSeatAsExtra) NÃO entram nesse cálculo — elas têm um número FIXO, guardado no
-// banco desde o momento em que foram liberadas, e são somadas no final, sem nunca recalcular a
-// posição delas. Isso garante que vender/desvender uma cadeira extra nunca embaralha a numeração
-// das cadeiras normais nem a de outras cadeiras extras já numeradas.
-function computeSeatNumberMap(seats){
-  const data = seats || SEATS_CACHE[currentSessionId] || {};
-  const map = {};
-  let n = 0;
-  const extraIds = [];
-  ROOM_LAYOUT.forEach(layout=>{
-    const width = layout.left + layout.center + layout.right;
-    for(let col=1; col<=width; col++){
-      const id = layout.row + col;
-      if(data[id] && data[id].extra){ extraIds.push(id); continue; }
-      const st = effectiveSeatStatus(data, id);
-      if(st==='indisponivel' || st==='aluno') continue;
-      n++;
-      map[id] = n;
-    }
-  });
-  let total = n;
-  extraIds.forEach(id=>{
-    const num = data[id].extraNumber;
-    if(num!=null){
-      map[id] = num;
-      if(num > total) total = num;
-    }
-  });
-  return { map, total };
-}
-// Libera uma cadeira de aluno como "extra" (vendível), atribuindo o próximo número disponível
-// (sempre depois da última cadeira numerada até agora) e GUARDANDO esse número no banco — ele não
-// é recalculado depois, então vender/mudar o status dessa cadeira nunca muda o número dela.
-async function markSeatAsExtra(sessionId, seatId){
-  const seats = SEATS_CACHE[sessionId] || {};
-  const { total } = computeSeatNumberMap(seats); // nesse momento a cadeira ainda não é 'extra', então 'total' é o maior número já em uso
-  const newNumber = total + 1;
-  const current = seats[seatId] || {};
-  const updated = Object.assign({}, current, { extra:true, extraNumber:newNumber, status: current.status || 'livre' });
-  await writeSeat(sessionId, seatId, updated);
-  return newNumber;
-}
-// Desfaz a cadeira extra: volta a ser uma cadeira reservada para aluno (remove o registro por
-// completo, igual a "Liberar assento"). O número que ela tinha simplesmente some — os números das
-// outras cadeiras extras não mudam.
-async function unmarkSeatAsExtra(sessionId, seatId){
-  await writeSeat(sessionId, seatId, null);
+// Número de cada cadeira, igual ao da etiqueta. É da sala, não da sessão. Travada: usa o que foi
+// gravado e nunca recalcula. Aberta: conta de 1 a N pulando cadeiras de aluno e fora de uso.
+function computeSeatNumberMap(){
+  if(numeracaoTravada()) return { map: CONFIG.numeracao.mapa, total: CONFIG.numeracao.ultimo };
+  const { mapa, ultimo } = Numeracao.montar(ROOM_LAYOUT, id=> effectiveSeatStatus({}, id));
+  return { map: mapa, total: ultimo };
 }
 function seatDisplayLabel(seatId, numberMap){
   const map = numberMap || computeSeatNumberMap().map;
@@ -417,13 +383,18 @@ function blockOf(n, r){ const x=roomRow(r); if(n<=x.left) return 'left'; if(n<=x
 function seatColumn(seatId){ const m=seatId.match(/\d+$/); return m ? parseInt(m[0],10) : 1; }
 function seatRowLetter(seatId){ const m=seatId.match(/^[A-Z]+/); return m ? m[0] : ''; }
 function rowIndexFromSeatId(seatId){ const letter=seatRowLetter(seatId); return ROOM_LAYOUT.findIndex(x=>x.row===letter); }
-function defaultStatusFor(seatId){ const r=rowIndexFromSeatId(seatId); return blockOf(seatColumn(seatId), r) === 'right' ? 'aluno' : 'livre'; }
+// Tipo da cadeira na sala: o que foi marcado em Configurações ou, sem marca, a regra do layout.
+function defaultStatusFor(seatId){
+  const marca = CONFIG && CONFIG.sala && CONFIG.sala[seatId];
+  return marca ? (marca==='aluno' ? 'aluno' : 'livre') : regraDoLayout(seatId);
+}
+function regraDoLayout(seatId){ const r=rowIndexFromSeatId(seatId); return blockOf(seatColumn(seatId), r) === 'right' ? 'aluno' : 'livre'; }
 function seatIdFor(r,n){ return roomRow(r).row+n; }
 function renderSeatMap(seats, readonly){
   const maxLeft = Math.max(...ROOM_LAYOUT.map(x=>x.left));
   const maxRight = Math.max(...ROOM_LAYOUT.map(x=>x.right));
   const maxCenter = Math.max(...ROOM_LAYOUT.map(x=>x.center));
-  const numberMap = computeSeatNumberMap(seats).map;
+  const numberMap = computeSeatNumberMap().map;
   let html = '<div class="stage-wrap"><div class="stage"><span>Palco</span></div><div class="seatmap stair-seatmap">';
   ROOM_LAYOUT.forEach((layout,r)=>{
     html += `<div class="seat-row stair-row" data-row="${layout.row}"><div class="row-label">${layout.row}</div>`;
@@ -517,7 +488,7 @@ async function getShowReport(show){
     const sum = computeSummary(seats);
     // Alunos não fazem parte da lotação comercial.
     // Lugares indisponíveis também não são vendíveis.
-    totalPlaces += sum.sellable - sum.indisponivel;
+    totalPlaces += sum.sellable; // já sem alunos e sem cadeiras fora de uso
     Object.entries(seats).forEach(([id,d])=>{
       if(d && d.status==='vendido'){
         sold++;
@@ -838,9 +809,9 @@ function openBulkStatusModal(){
     buyerFields.style.display = r.checked && (r.value==='vendido' || r.value==='convidado') ? 'block' : 'none';
     const st = overlay.querySelector('input[name="bulkSt"]:checked').value;
     note.textContent = st==='indisponivel'
-      ? 'Indisponível é global: essas cadeiras ficarão indisponíveis em todos os espetáculos e sessões (e saem da numeração).'
+      ? 'Indisponível é global: essas cadeiras ficarão indisponíveis em todos os espetáculos e sessões .'
       : st==='aluno'
-        ? 'Aluno vale para esta sessão, não gera ingresso nem check-in, e sai da numeração das cadeiras.'
+        ? 'Aluno vale para esta sessão, não gera ingresso nem check-in. O número das outras cadeiras não muda.'
         : st==='convidado'
           ? 'Convidado ocupa a cadeira e pode receber ingresso/check-in igual ao Vendido, mas não entra no faturamento.'
           : 'Este status será aplicado à sessão selecionada.';
@@ -866,14 +837,19 @@ function openBulkStatusModal(){
         // Sem aluno escolhido aqui, cada cadeira mantém o que já tinha.
         novas[x.seat] = Vendas.editar(antes[x.seat], Object.assign({status,nome,telefone,email,obs}, aluno.alunoId ? Object.assign({fora:x.fora}, aluno) : {}));
       });
-      for(const id of ids.filter(isGlobalUnavailable)) await setGlobalUnavailable(id, false);
       if(!await gravarCadeiras(currentSessionId, novas, antes)){ btn.disabled = false; return; }
       overlay.remove(); selectedSeats.clear();
       showToast(ids.length + ' assento(s) atualizados');
       renderPainel();
       return;
     }
+    const map = computeSeatNumberMap().map;
+    const perdidas = status==='indisponivel'
+      ? ids.flatMap(id=> vendasDaCadeira(id).map(v=>Object.assign(v, { cadeira:seatDisplayLabel(id, map) })))
+      : ids.filter(id=>Vendas.vendida(antes[id])).map(id=>({ cadeira:seatDisplayLabel(id, map), nome:antes[id].nome||'sem nome' }));
+    if(!confirmarTirarVendidas(perdidas)){ btn.disabled = false; return; }
     try{
+      if(status==='livre') await garantirNumeros(ids.filter(id=>!isGlobalUnavailable(id)));
       await Promise.all(ids.map(async (id)=>{
         if(status === 'indisponivel'){
           await setGlobalUnavailable(id, true);
@@ -883,11 +859,9 @@ function openBulkStatusModal(){
         if(isGlobalUnavailable(id)){
           await setGlobalUnavailable(id, false);
         }
-        const existing = (SEATS_CACHE[currentSessionId] && SEATS_CACHE[currentSessionId][id]) || {};
-        const extraFields = existing.extra ? { extra:true, extraNumber:existing.extraNumber } : {};
         let data = null;
-        if(status==='aluno') data = Object.assign({status:'aluno',nome:'',telefone:'',email:'',obs:''}, extraFields);
-        else if(existing.extra || status!==defaultStatusFor(id)) data = Object.assign({status:'livre',nome:'',telefone:'',email:'',obs:''}, extraFields);
+        if(status==='aluno' && status!==defaultStatusFor(id)) data = {status:'aluno',nome:'',telefone:'',email:'',obs:''};
+        else if(status!==defaultStatusFor(id)) data = {status:'livre',nome:'',telefone:'',email:'',obs:''};
         await writeSeat(currentSessionId, id, data);
         await logHistory(currentSessionId, id, { status, nome:'', at: now, by });
       }));
@@ -994,7 +968,7 @@ async function doSearch(){
   if(!term){ box.innerHTML=''; return; }
   const results = Object.entries(seats).filter(([id,d]) => ((d.nome||'')+' '+(d.alunoNome||'')).toLowerCase().includes(term));
   if(!results.length){ box.innerHTML = '<div class="empty">Nenhum comprador encontrado nesta sessão.</div>'; return; }
-  const numberMap = computeSeatNumberMap(seats).map;
+  const numberMap = computeSeatNumberMap().map;
   box.innerHTML = '<div class="found-list">' + results.map(([id,d])=>
     `<div class="found-item"><span>Assento <b>${escapeHtml(seatDisplayLabel(id, numberMap))}</b> — ${escapeHtml(d.nome)}${d.alunoNome?' (aluno: '+escapeHtml(d.alunoNome)+')':''} ${d.telefone?('· '+escapeHtml(d.telefone)):''}</span><span class="badge ${d.status}">${statusLabel(d.status)}</span></div>`
   ).join('') + '</div>';
@@ -1020,11 +994,7 @@ async function openSeatModal(seatId){
     <p class="note" style="margin:-8px 0 6px;">Código interno: ${escapeHtml(seatId)}</p>
     <div class="sub">${escapeHtml(show.name||'')} — ${escapeHtml(sessionLabel(session))}</div>
     <div class="price-tag">${price!=null ? '💰 Valor deste assento: R$ '+price.toFixed(2).replace('.',',') : '⚠️ Preço não definido para o assento '+seatId+' (defina em Configurações)'}</div>
-    ${defaultStatusFor(seatId)==='aluno' ? (
-      data.extra
-        ? `<div class="note" style="background:#f7f3f5;border:1px solid #ece4e8;border-radius:9px;padding:8px 10px;margin-bottom:10px;">🎫 Cadeira extra — número fixo <b>Nº ${data.extraNumber}</b>. Vender ou mudar o status dela não muda esse número.<br/><button class="btn ghost tiny" id="btnUnmarkExtra" type="button" style="margin-top:6px;">↩️ Desfazer cadeira extra (volta a ser reservada pra aluno)</button></div>`
-        : `<div class="note" style="background:#f7f3f5;border:1px solid #ece4e8;border-radius:9px;padding:8px 10px;margin-bottom:10px;">Esta cadeira é reservada para alunos por padrão.<br/><button class="btn gold tiny" id="btnMarkExtra" type="button" style="margin-top:6px;">🎫 Vender como cadeira extra</button></div>`
-    ) : ''}
+    ${data.status==='aluno' ? `<div class="va-chip" style="margin-bottom:12px;"><span>Cadeira reservada para aluno.<small>Liberar vale só para esta sessão. Para todas, use Configurações.</small></span><button class="btn gold tiny" id="btnLiberarAluno" type="button">Liberar para venda</button></div>` : ''}
     <div class="status-choices">
       <label><input type="radio" name="st" value="livre" ${data.status==='livre'?'checked':''}><span>Livre</span></label>
       <label><input type="radio" name="st" value="vendido" ${data.status==='vendido'?'checked':''}><span>Vendido</span></label>
@@ -1065,40 +1035,24 @@ async function openSeatModal(seatId){
 
   overlay.querySelector('#btnCancelar').addEventListener('click', ()=> overlay.remove());
   overlay.addEventListener('click', e=>{ if(e.target===overlay) overlay.remove(); });
-  const btnMarkExtra = overlay.querySelector('#btnMarkExtra');
-  if(btnMarkExtra){
-    btnMarkExtra.addEventListener('click', async ()=>{
-      btnMarkExtra.disabled = true;
-      try{
-        const num = await markSeatAsExtra(currentSessionId, seatId);
-        showToast('Cadeira liberada como extra — Nº ' + num);
-        overlay.remove();
-        openSeatModal(seatId);
-      }catch(e){
-        console.error(e);
-        showToast('Erro ao liberar cadeira extra: ' + (e && e.message ? e.message : e));
-        btnMarkExtra.disabled = false;
-      }
+  const btnLiberarAluno = overlay.querySelector('#btnLiberarAluno');
+  if(btnLiberarAluno){
+    btnLiberarAluno.addEventListener('click', async ()=>{
+      btnLiberarAluno.disabled = true;
+      const livre = defaultStatusFor(seatId)==='livre' ? null : { status:'livre', nome:'', telefone:'', email:'', obs:'' };
+      if(!await gravarCadeiras(currentSessionId, { [seatId]:livre }, { [seatId]:antes })){ btnLiberarAluno.disabled = false; return; }
+      overlay.remove();
+      openSeatModal(seatId);
     });
   }
-  const btnUnmarkExtra = overlay.querySelector('#btnUnmarkExtra');
-  if(btnUnmarkExtra){
-    btnUnmarkExtra.addEventListener('click', async ()=>{
-      if(!confirm('Desfazer esta cadeira extra? Ela volta a ser reservada para aluno e o número Nº '+data.extraNumber+' deixa de existir.')) return;
-      btnUnmarkExtra.disabled = true;
-      try{
-        await unmarkSeatAsExtra(currentSessionId, seatId);
-        showToast('Cadeira voltou a ser reservada para aluno');
-        overlay.remove();
-        openSeatModal(seatId);
-      }catch(e){
-        console.error(e);
-        showToast('Erro ao desfazer: ' + (e && e.message ? e.message : e));
-        btnUnmarkExtra.disabled = false;
-      }
-    });
-  }
+  const confirmarSaida = novoStatus =>{
+    const cadeira = seatDisplayLabel(seatId);
+    return confirmarTirarVendidas(novoStatus==='indisponivel'
+      ? vendasDaCadeira(seatId).map(v=>Object.assign(v, { cadeira }))
+      : Vendas.vendida(antes) && novoStatus!=='vendido' && novoStatus!=='convidado' ? [{ cadeira, nome:antes.nome||'sem nome' }] : []);
+  };
   overlay.querySelector('#btnLimpar').addEventListener('click', async ()=>{
+    if(!confirmarSaida('livre')) return;
     if(!await saveSeat(currentSessionId, seatId, null)) return;
     overlay.remove();
     showToast('Assento liberado');
@@ -1111,15 +1065,15 @@ async function openSeatModal(seatId){
     const obs = overlay.querySelector('#fObs').value.trim();
     const aluno = campoAluno.valor();
     if(aluno.alunoId && aluno.alunoId !== (antes||{}).alunoId && status!=='vendido' && status!=='convidado'){ showToast('Para ligar a um aluno, marque Vendido ou Convidado'); return; }
+    if(!confirmarSaida(status)) return;
     if(status==='indisponivel'){ if(!await saveSeat(currentSessionId, seatId, { status })) return; }
     else {
-      // Vendas.editar preserva o que não foi editado: check-in, e-mail enviado e número de cadeira extra.
+      // Vendas.editar preserva o que não foi editado: check-in, e-mail enviado e código do ingresso.
       const mesmoAluno = !!antes && antes.alunoId === aluno.alunoId;
       const [item] = Vendas.foraDaRegra([{ seat:seatId, alunoId:aluno.alunoId, cortesia:status==='convidado' }], contextoVenda(ignorar));
-      const novo = (!data.extra && status === defaultStatusFor(seatId))
+      const novo = (status === defaultStatusFor(seatId))
         ? null
         : Vendas.editar(antes, Object.assign({ status, nome, telefone, email, obs }, aluno, mesmoAluno ? {} : { fora:item.fora }));
-      if(isGlobalUnavailable(seatId)) await setGlobalUnavailable(seatId, false);
       if(!await gravarCadeiras(currentSessionId, { [seatId]:novo }, { [seatId]:antes })) return; // mantém o formulário aberto
     }
     overlay.remove();
@@ -1175,8 +1129,18 @@ async function openSeatModal(seatId){
 }
 
 /* ---------- Ingresso (imprimir / e-mail) ---------- */
+// Código aleatório do ingresso. Vendas anteriores a ele (ou sem ele) usam sessão-cadeira.
+function codigoDoIngresso(sessionId, seatId){
+  const d = (SEATS_CACHE[sessionId]||{})[seatId];
+  return (d && d.codigo) || '';
+}
+function qrTexto(sessionId, seatId){
+  const c = codigoDoIngresso(sessionId, seatId);
+  return 'STUDIOA|'+sessionId+'-'+seatId+(c ? '-'+c : '');
+}
 function ticketCode(sessionId, seatId){
-  return sessionId+'-'+seatId;
+  const c = codigoDoIngresso(sessionId, seatId);
+  return c ? Numeracao.formatar(c) : sessionId+'-'+seatId;
 }
 function findShowAndSession(sessionId){
   for(const show of CONFIG.shows){
@@ -1219,7 +1183,7 @@ function qrPngDataUrl(text){
 function buildTicketHtml({seatId, show, session, nome, status}){
   const code = ticketCode(session.id, seatId);
   const displayLabel = seatDisplayLabel(seatId);
-  const qr = qrGifDataUrl('STUDIOA|'+code);
+  const qr = qrGifDataUrl(qrTexto(session.id, seatId));
   const lname = (show.name||'').toLowerCase();
   const theme = lname.includes('frozen') ? 'theme-frozen' : lname.includes('wicked') ? 'theme-wicked' : (lname.includes('show') || lname.includes('rei')) ? 'theme-showman' : '';
   const heroBg = show.backgroundImage ? `style="--ticket-bg:url('${show.backgroundImage.replace(/'/g,"\\'")}')"` : '';
@@ -1384,7 +1348,7 @@ function ticketThemeColors(showName){
 function buildTicketEmailHtml({seatId, show, session, nome, status}){
   const code = ticketCode(session.id, seatId);
   const displayLabel = seatDisplayLabel(seatId);
-  const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent('STUDIOA|'+code);
+  const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(qrTexto(session.id, seatId));
   const {accent, soft, deep} = ticketThemeColors(show.name);
   const dateText = session.date ? new Date(session.date+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'}) : 'Data a confirmar';
   const timeText = session.time || '--:--';
@@ -1433,8 +1397,7 @@ function buildTicketEmailHtml({seatId, show, session, nome, status}){
 const EMAILJS_PDF_ATTACHMENT_ENABLED = false; // mude pra true se fizer upgrade do plano no EmailJS e configurar o Attachment
 async function buildTicketPdfDataUrl(info){
   const { seatId, show, session, status } = info;
-  const code = ticketCode(session.id, seatId);
-  const qrDataUrl = await qrPngDataUrl('STUDIOA|'+code);
+  const qrDataUrl = await qrPngDataUrl(qrTexto(session.id, seatId));
 
   const holder = document.getElementById('pdfSnapshotArea');
   holder.innerHTML = buildTicketHtml(info);
@@ -1594,9 +1557,14 @@ function renderConfig(){
   </div>
 
   <div class="panel">
-    <h2>Configurações da sala</h2>
-    <p class="note" style="margin-top:-8px;">O palco fica de frente para o público. Da esquerda para a direita: <b>Esquerda</b> · <b>Centro</b> · <b>Direita (reservado para alunos por padrão — dá pra liberar assento por assento no Painel)</b>.</p>
-    <p class="note" style="margin-top:-4px;">Edite os números de cada fileira abaixo para adicionar ou remover cadeiras — a numeração das cadeiras (usada nos ingressos e e-mails) é recalculada automaticamente, sequencial de A a Z, sem reiniciar em cada fileira. Cadeiras marcadas como "Indisponível" ou como "Aluno" saem dessa numeração (o total cai) até serem liberadas de novo.</p>
+    <h2>Mapa da sala e numeração</h2>
+    <div id="salaArea"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Formato das fileiras</h2>
+    <p class="note" style="margin-top:-8px;">Quantas cadeiras há em cada parte da fileira, vendo o palco de frente. A direita começa reservada para alunos; mude no mapa acima.</p>
+    ${numeracaoTravada() ? '<p class="note al-aviso">🔒 Com a numeração travada, o formato das fileiras não pode mudar.</p>' : ''}
     <div class="room-layout-editor" style="margin-top:12px;overflow:auto;">
       <table class="data-table" id="roomLayoutTable"><thead><tr><th>Fileira</th><th>Esquerda</th><th>Centro</th><th>Direita / Alunos</th><th>Total</th><th></th></tr></thead>
       <tbody>${ROOM_LAYOUT.map((x,r)=>`<tr data-row-idx="${r}">
@@ -1612,7 +1580,6 @@ function renderConfig(){
       <button class="btn ghost tiny" id="btnAddRoomRow" type="button">+ Fileira</button>
       <span class="note" id="roomLayoutTotal" style="margin:0;"></span>
     </div>
-    <p class="note" style="margin-top:10px;">Atenção: remover uma fileira inteira pode deixar "órfãs" vendas antigas feitas nela (a cadeira some do mapa, mas o histórico permanece salvo). Reduzir a quantidade de cadeiras de uma fileira que já tem vendas também pode remover cadeiras já vendidas do mapa — confira o Painel depois de editar.</p>
   </div>
 
   <div class="panel">
@@ -1642,6 +1609,8 @@ function renderConfig(){
   attachPriceMapHandlers();
   updatePriceSelCount();
   attachRoomLayoutHandlers();
+  salaPronta = recarregarVendas(); salaPronta.catch(e=> console.error('Erro ao ler as vendas:', e));
+  renderSala();
   document.getElementById('limiteAluno').addEventListener('change', async e=>{
     const n = parseInt(e.target.value, 10);
     if(!(n > 0)){ showToast('Digite um número maior que zero'); e.target.value = limitePorAluno(); return; }
@@ -1746,11 +1715,8 @@ function updateRoomLayoutTotalDisplay(){
   if(!el) return;
   const total = totalPhysicalSeats();
   const unavailable = totalUnavailableSeats();
-  // Numeração ativa: usa {} pra cair no status padrão de cada cadeira (ou seja, considera as cadeiras
-  // da direita como "Aluno" por padrão) — é uma estimativa, já que o status real de "Aluno" pode
-  // variar sessão a sessão (uma cadeira de aluno pode ser liberada pra venda numa sessão específica).
-  const activeNumbering = computeSeatNumberMap({}).total;
-  el.textContent = `Cadeiras cadastradas: ${total} · Indisponíveis agora: ${unavailable} · Numeração ativa (fora alunos e indisponíveis): ${activeNumbering} cadeiras`;
+  const activeNumbering = computeSeatNumberMap().total;
+  el.textContent = `Cadeiras cadastradas: ${total} · Fora de uso: ${unavailable} · Numeradas: ${activeNumbering}`;
 }
 let roomLayoutSaveTimer = null;
 function scheduleRoomLayoutSave(){
@@ -1764,6 +1730,11 @@ function attachRoomLayoutHandlers(){
   const table = document.getElementById('roomLayoutTable');
   if(!table) return;
   updateRoomLayoutTotalDisplay();
+  if(numeracaoTravada()){
+    table.querySelectorAll('input,button').forEach(el=>{ el.disabled = true; });
+    document.getElementById('btnAddRoomRow').disabled = true;
+    return;
+  }
   table.querySelectorAll('tr[data-row-idx]').forEach(tr=>{
     const r = parseInt(tr.dataset.rowIdx, 10);
     const updateRowTotal = ()=>{
@@ -1864,7 +1835,7 @@ async function doPdfSearch(){
   if(!results.length){ box.innerHTML = '<div class="empty">Nenhum ingresso encontrado com esse nome.</div>'; return; }
   results.sort((a,b)=> (a.session.date||'').localeCompare(b.session.date||'') || a.seatId.localeCompare(b.seatId));
   box.innerHTML = '<div class="found-list">' + results.map((r,i)=>{
-    const numberMap = computeSeatNumberMap(SEATS_CACHE[r.session.id]||{}).map;
+    const numberMap = computeSeatNumberMap().map;
     const label = seatDisplayLabel(r.seatId, numberMap);
     const contact = [r.data.telefone, r.data.email].filter(Boolean).map(escapeHtml).join(' · ');
     return `<div class="found-item"><span>Assento <b>${escapeHtml(label)}</b> — ${escapeHtml(r.data.nome)}${contact?(' — '+contact):''}<br/><small>${escapeHtml(r.show.name)} — ${escapeHtml(sessionLabel(r.session))}</small> <span class="badge ${r.data.status}">${statusLabel(r.data.status)}</span></span><button class="btn ghost tiny" data-pdf-idx="${i}">⬇️ Baixar PDF</button></div>`;
@@ -1877,10 +1848,9 @@ async function doPdfSearch(){
       btn.textContent = 'Gerando…';
       try{
         const dataUrl = await buildTicketPdfDataUrl({seatId:r.seatId, show:r.show, session:r.session, nome:r.data.nome, status:r.data.status});
-        const code = ticketCode(r.session.id, r.seatId);
         const a = document.createElement('a');
         a.href = dataUrl;
-        a.download = 'ingresso-' + code.toLowerCase() + '.pdf';
+        a.download = 'ingresso-' + seatDisplayLabel(r.seatId).toLowerCase() + '-' + (r.session.date||r.session.id) + '.pdf';
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -1922,7 +1892,7 @@ async function renderCheckin(){
     <div id="scanResult"></div>
     <div class="field" style="margin-top:16px;"><label>Ou digite o código manualmente</label>
       <div class="row">
-        <input id="manualCode" placeholder="Ex: S1_1-A12" style="flex:1;"/>
+        <input id="manualCode" placeholder="Ex: K7QM-2XPD" style="flex:1;"/>
         <button class="btn ghost tiny" id="btnManualCheck">Verificar</button>
       </div>
     </div>
@@ -1958,7 +1928,7 @@ async function renderCheckin(){
   document.getElementById('btnManualCheck').addEventListener('click', ()=>{
     const raw = document.getElementById('manualCode').value.trim();
     if(!raw) return;
-    handleScannedText('STUDIOA|'+raw.replace(/^STUDIOA\|/i,''));
+    handleScannedText(raw, true);
   });
 }
 
@@ -1981,46 +1951,49 @@ function scanLoop(video, canvas, ctx){
   scanLoopId = requestAnimationFrame(()=> scanLoop(video, canvas, ctx));
 }
 
-async function handleScannedText(text){
+async function handleScannedText(text, digitado){
   const resultBox = document.getElementById('scanResult');
   if(!resultBox) return;
-  if(!text.startsWith('STUDIOA|')){
-    resultBox.innerHTML = `<div class="scan-banner invalid">❌ Este QR code não é um ingresso do Studio A</div>`;
-    return;
-  }
-  const code = text.replace('STUDIOA|','');
-  const idx = code.lastIndexOf('-');
-  if(idx<0){
-    resultBox.innerHTML = `<div class="scan-banner invalid">❌ Código inválido</div>`;
-    return;
-  }
-  // Os códigos podem ser digitados manualmente com maiúsculas/minúsculas.
-  // Os IDs internos das sessões são mantidos como foram salvos no Firebase.
-  const rawSessionId = code.slice(0, idx).trim();
-  const sessionId = rawSessionId.toLowerCase();
-  const seatId = code.slice(idx+1).trim().toUpperCase();
-  const found = findShowAndSession(sessionId);
-  if(!found){
-    resultBox.innerHTML = `<div class="scan-banner invalid">❌ Sessão não encontrada — pode ser de outro evento</div>`;
-    return;
-  }
-  let seat;
+  const invalido = msg =>{ resultBox.innerHTML = `<div class="scan-banner invalid">${msg}</div>`; };
+  const lido = (digitado || /^STUDIOA\|/i.test(text)) ? Numeracao.lerIngresso(text) : null;
+  if(!lido){ invalido(digitado ? '❌ Código inválido' : '❌ Este QR code não é um ingresso do Studio A'); return; }
+  let sessionId = lido.sessao, seatId = lido.cadeira, seat = null;
   try{
-    const snap = await db.ref('seats/'+sessionId+'/'+seatId).once('value');
-    seat = snap.val();
-  }catch(e){ seat = null; }
+    if(sessionId) seat = findShowAndSession(sessionId) ? (await db.ref('seats/'+sessionId+'/'+seatId).once('value')).val() : null;
+    else {
+      // Só o código digitado: procura em todas as sessões.
+      await recarregarVendas();
+      for(const s of idsDasSessoes()){
+        const achou = Object.entries(SEATS_CACHE[s]).find(([,d])=> d && d.codigo === lido.codigo);
+        if(achou){ sessionId = s; [seatId, seat] = achou; break; }
+      }
+      if(!seat){ invalido('❌ Nenhum ingresso com esse código'); return; }
+    }
+  }catch(e){
+    console.error('Erro ao consultar o ingresso:', e);
+    invalido('❌ Não consegui consultar o ingresso. Confira a internet e leia de novo');
+    return;
+  }
+  const found = findShowAndSession(sessionId);
+  if(!found){ invalido('❌ Sessão não encontrada — pode ser de outro evento'); return; }
+  const label = escapeHtml(seatDisplayLabel(seatId));
+  if(Vendas.vendida(seat) && seat.codigo && seat.codigo !== lido.codigo){
+    invalido(`❌ Este ingresso não vale mais — Assento ${label}. O lugar foi liberado e vendido de novo, ou o código foi alterado`);
+    addCheckinLog(seatId, found, null, 'invalido');
+    return;
+  }
 
   if(!seat || (seat.status!=='vendido' && seat.status!=='convidado')){
     const msg = seat && seat.status==='aluno'
-      ? `🎓 Assento ${seatId} é reservado para aluno e não possui ingresso/check-in.`
-      : `❌ Assento ${seatId} não consta como vendido ou convidado`;
+      ? `🎓 Assento ${label} é reservado para aluno e não possui ingresso/check-in.`
+      : `❌ Assento ${label} não consta como vendido ou convidado`;
     resultBox.innerHTML = `<div class="scan-banner invalid">${msg}</div>`;
     addCheckinLog(seatId, found, null, 'invalido');
     return;
   }
   if(seat.checkin){
     const hora = new Date(seat.checkinAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-    resultBox.innerHTML = `<div class="scan-banner warn">⚠️ Já tinha dado entrada às ${hora} — ${escapeHtml(seat.nome||'')} — Assento ${seatId}</div>`;
+    resultBox.innerHTML = `<div class="scan-banner warn">⚠️ Já tinha dado entrada às ${hora} — ${escapeHtml(seat.nome||'')} — Assento ${label}</div>`;
     addCheckinLog(seatId, found, seat, 'repetido');
     return;
   }
@@ -2031,7 +2004,7 @@ async function handleScannedText(text){
     resultBox.innerHTML = `<div class="scan-banner invalid">❌ Não consegui gravar a entrada — leia o ingresso de novo</div>`;
     return;
   }
-  resultBox.innerHTML = `<div class="scan-banner ok">✅ Entrada confirmada — ${escapeHtml(seat.nome||'')} — Assento ${seatId} — ${escapeHtml(found.show.name)}</div>`;
+  resultBox.innerHTML = `<div class="scan-banner ok">✅ Entrada confirmada — ${escapeHtml(seat.nome||'')} — Assento ${label} — ${escapeHtml(found.show.name)}</div>`;
   addCheckinLog(seatId, found, updated, 'ok');
 }
 
@@ -2039,7 +2012,7 @@ const checkinLogEntries = [];
 function addCheckinLog(seatId, found, seat, kind){
   const log = document.getElementById('checkinLog');
   if(!log) return;
-  checkinLogEntries.unshift({ time: new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}), seatId, showName: found.show.name, nome: seat ? seat.nome : '', kind });
+  checkinLogEntries.unshift({ time: new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}), seatId: seatDisplayLabel(seatId), showName: found.show.name, nome: seat ? seat.nome : '', kind });
   log.innerHTML = '<div class="found-list">' + checkinLogEntries.slice(0,15).map(e=>
     `<div class="found-item"><span>${e.time} — Assento <b>${e.seatId}</b> — ${escapeHtml(e.nome||'—')} (${escapeHtml(e.showName)})</span><span class="badge ${e.kind==='ok'?'vendido':'indisponivel'}">${e.kind==='ok'?'entrou':e.kind==='repetido'?'repetido':'inválido'}</span></div>`
   ).join('') + '</div>';
@@ -2154,5 +2127,8 @@ function renderSetupScreen(){
   await loadConfig();
   switchTab('publico');
   onStaffReady();
-  attachGlobalUnavailableListener();
+  attachSalaListener();
+  conferirVersao();
+  setInterval(conferirVersao, 5*60000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) conferirVersao(); });
 })();

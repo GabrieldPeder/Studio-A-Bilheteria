@@ -12,6 +12,8 @@ assets/
   js/ocupacao.js       # Cópia pública do mapa, sem dados de compradores
   js/alunos.js         # Regras do cadastro de alunos e leitura da planilha
   js/alunos-tela.js    # Aba Alunos
+  js/numeracao.js      # Numeração das cadeiras e código dos ingressos
+  js/sala-tela.js      # Mapa da sala, trava da numeração e aviso de versão
   js/vendas.js         # Regras da venda por aluno (saldo, irmãos, exceções)
   js/vendas-tela.js    # Venda por aluno no Painel de Controle
   vendor/              # Leitor de Excel (read-excel-file, licença MIT)
@@ -40,6 +42,14 @@ Faça fora do horário de venda, com os outros aparelhos fechados:
 3. Publique o site (merge na `main`) logo em seguida. Até lá, o mapa do site antigo não carrega para o público.
 4. Abra o site, entre como equipe uma vez e confira o mapa público. Esse login cria a cópia pública.
 5. Recarregue a página em todos os aparelhos antes de voltar a vender.
+
+## Sala e numeração
+
+Em **Configurações → Mapa da sala e numeração**, marque as cadeiras de aluno e as fora de uso, trave a numeração e só então cole as etiquetas. Depois de travada, nenhum número muda. A cada ano: remova as sessões antigas, destrave, ajuste a sala e trave de novo.
+
+## Publicar uma versão nova
+
+Mude o número da versão em `versao.json` e em todos os `?v=` e `APP_VERSAO` do `index.html` (o teste acusa se algum ficar diferente). Quem estiver com o site aberto recebe um aviso para atualizar.
 
 ## Matrículas
 

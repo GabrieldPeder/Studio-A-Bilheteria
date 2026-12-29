@@ -160,7 +160,7 @@ function clicarCadeiraNaVenda(id, el){
   else {
     const st = effectiveSeatStatus(SEATS_CACHE[currentSessionId]||{}, id);
     if(st !== 'livre'){
-      showToast(st==='aluno' ? 'Reservada para alunos. Para vender, cancele a venda e libere como cadeira extra' : 'Esta cadeira não está livre');
+      showToast(st==='aluno' ? 'Reservada para alunos. Para vender, cancele, clique nela e use Liberar para venda' : 'Esta cadeira não está livre');
       return;
     }
     selectedSeats.add(id); el.classList.add('selected');
@@ -170,7 +170,7 @@ function clicarCadeiraNaVenda(id, el){
 // Tira da seleção as cadeiras que deixaram de estar livres.
 function conferirSelecaoDaVenda(seats){
   if(!vendaAlunos.length) return;
-  const map = computeSeatNumberMap(seats).map;
+  const map = computeSeatNumberMap().map;
   const perdidas = Array.from(selectedSeats).filter(id=> effectiveSeatStatus(seats, id) !== 'livre');
   if(!perdidas.length) return;
   perdidas.forEach(id=>selectedSeats.delete(id));
@@ -182,14 +182,21 @@ function conferirSelecaoDaVenda(seats){
 async function gravarCadeiras(sessionId, novas, antes){
   try{
     const ids = Object.keys(novas);
+    const vendendo = ids.filter(id=> Vendas.vendida(novas[id]) && !Vendas.vendida(antes[id]));
+    if(vendendo.length && !await exigirNumeracaoTravada()) return false;
     const agora = await Promise.all(ids.map(id=> db.ref('seats/'+sessionId+'/'+id).once('value')));
     const mudaram = ids.filter((id,i)=> Vendas.mudou(antes[id], agora[i].val()));
     if(mudaram.length){
       showToast('Não gravei: '+mudaram.map(id=>seatDisplayLabel(id)).join(', ')+' mudou em outro aparelho. Confira e tente de novo');
       return false;
     }
-    await db.ref().update(Object.assign({}, ...ids.map(id=>seatUpdates(sessionId, id, novas[id]))));
+    vendendo.forEach(id=>{ novas[id].codigo = Numeracao.novoCodigo(); });
+    await garantirNumeros(ids.filter(id=> (novas[id] ? novas[id].status : defaultStatusFor(id)) !== 'aluno'));
+    const reativadas = {};
+    ids.filter(isGlobalUnavailable).forEach(id=>{ reativadas['config/globalUnavailable/'+id] = null; });
+    await db.ref().update(Object.assign(reativadas, ...ids.map(id=>seatUpdates(sessionId, id, novas[id]))));
     SEATS_CACHE[sessionId] = SEATS_CACHE[sessionId] || {};
+    ids.forEach(id=>{ delete CONFIG.globalUnavailable[id]; });
     ids.forEach(id=>{ if(novas[id]===null) delete SEATS_CACHE[sessionId][id]; else SEATS_CACHE[sessionId][id] = novas[id]; });
     const at = Date.now(), by = currentUser ? currentUser.email : '?';
     ids.forEach(id=> logHistory(sessionId, id, { status: novas[id] ? novas[id].status : 'livre', nome: (novas[id]||{}).nome || '', at, by }));
@@ -205,7 +212,7 @@ async function gravarCadeiras(sessionId, novas, antes){
 /* ----- Finalizar a venda ----- */
 function abrirFinalizacao(){
   const sessionId = currentSessionId, { show, session } = findShowAndSession(sessionId);
-  const seats = SEATS_CACHE[sessionId] || {}, map = computeSeatNumberMap(seats).map;
+  const seats = SEATS_CACHE[sessionId] || {}, map = computeSeatNumberMap().map;
   const cadeiras = Array.from(selectedSeats).sort((a,b)=> (map[a]||0)-(map[b]||0));
   if(!cadeiras.length || !vendaAlunos.length) return;
   const antes = {};
