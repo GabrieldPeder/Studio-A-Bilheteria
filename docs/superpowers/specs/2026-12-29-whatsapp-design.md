@@ -11,8 +11,9 @@ turma tem um grupo.
   Codificação só com letras e números, para o WhatsApp não cortar nem formatar o link.
 - Ao terminar a venda, uma janela oferece WhatsApp e e-mail. Quem recebeu pelo WhatsApp (`zapAt`)
   sai do envio de e-mails pendentes.
-- **Comunicado:** escolhe-se a sessão; as turmas dela já vêm marcadas. Uma mensagem por turma, enviada
-  ao grupo. Quem dança na sessão mas é de turma não marcada aparece à parte, com botão individual.
+- **Comunicado:** um aviso geral, sem citar turmas (decisão do usuário). Escolhem-se a sessão e os dados da
+  venda; os grupos são marcados à mão no WhatsApp, porque o link não aponta para grupos. Sem emojis, que o
+  WhatsApp do computador corrompe. Quem dança na sessão por exceção aparece numa lista recolhida.
 
 ## Alternativas
 1. **Link com texto pronto (escolhida).** Gratuito e com o número da escola.

@@ -40,16 +40,29 @@ test('mensagem do ingresso', () => {
   const m = Zap.mensagemIngresso(ingresso, 'https://x/i#abc');
   assert.match(m, /Marta/); assert.match(m, /28\/11\/2027 às 18:00/); assert.match(m, /Cadeiras: \*B22, B23\*/); assert.match(m, /https:\/\/x\/i#abc$/);
 });
-test('comunicado troca a turma e omite o que ficou em branco', () => {
-  const m = Zap.comunicado({ show:'Rei do Show', data:'2027-11-28', hora:'18:00', dia:'2027-10-05', horario:'das 9h às 17h', local:'', limite:5, obs:'' });
-  assert.match(m, /05\/10\/2027 \(terça-feira\)/); assert.match(m, /5 por aluno/); assert.doesNotMatch(m, /Local/); assert.match(m, /\{turma\}/);
-  assert.match(Zap.paraTurma(m, 'GR $& Kids'), /turma \*GR \$& Kids\*/);
+const dados = { show:'Rei do Show', data:'2027-11-28', hora:'18:00', dia:'2027-10-05', horario:'das 9h às 17h', local:'', limite:5, obs:'' };
+test('comunicado geral, sem turmas e sem linhas vazias', () => {
+  const m = Zap.comunicado(dados);
+  assert.match(m, /^Olá, famílias do Studio A!\n/);
+  assert.match(m, /05\/10\/2027 \(terça-feira\)/); assert.match(m, /5 ingressos por aluno/); assert.doesNotMatch(m, /Local/);
+  assert.doesNotMatch(m, /turma/i);
+  assert.match(Zap.paraAluno(m, 'Júlia $&'), /^Olá! Mensagem para a família de \*Júlia \$&\*\.\n\nVem aí/);
+});
+test('nenhum emoji vai no link, nem os digitados', () => {
+  const t = u => new URL(u).searchParams.get('text');
+  assert.equal(t(Zap.link('', 'Olá! 🩰\n📅 Dia ✅ ção ❤️')), 'Olá!\nDia  ção');
+  [Zap.comunicado(dados), Zap.mensagemIngresso(ingresso, 'https://x')].forEach(m => assert.doesNotMatch(t(Zap.link('', m)), /[^\u0000-\u00FF]/));
+});
+test('avisa data de venda que já passou ou é depois do espetáculo', () => {
+  assert.match(Zap.conferirDia('2025-12-30', '2026-12-30', '2026-12-29'), /já passou/);
+  assert.match(Zap.conferirDia('2027-12-01', '2027-11-28', '2026-12-29'), /depois do espetáculo/);
+  assert.equal(Zap.conferirDia('2026-12-29', '2026-12-30', '2026-12-29'), '');
+  assert.equal(Zap.conferirDia('', '2027-11-28', '2026-12-29'), '');
 });
 test('quem dança na sessão mas não recebe pelo grupo', () => {
   const turmas = { gr:{ nome:'GR', sessoes:{ s1:true } }, urb:{ nome:'Urbanas' } };
   const alunos = { a:{ nome:'Ana', turmas:{ gr:true } }, j:{ nome:'Júlia', turmas:{ urb:true }, sessoes:{ s1:{ v:true, com:'gr' } } }, b:{ nome:'Bruno', sessoes:{ s1:{ v:true } } }, z:{ nome:'Zoe', turmas:{ urb:true } } };
-  assert.deepEqual(Zap.foraDosGrupos('s1', ['gr'], alunos, turmas), ['b','j']);
-  assert.deepEqual(Zap.foraDosGrupos('s1', ['gr','urb'], alunos, turmas), ['b']);
+  assert.deepEqual(Zap.foraDosGrupos('s1', alunos, turmas), ['b','j']);
 });
 test('a página do ingresso usa a versão atual', () => {
   const html = fs.readFileSync(path.join(__dirname, '../ingresso.html'), 'utf8');
