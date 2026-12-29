@@ -1,0 +1,17 @@
+{
+  "rules": {
+    "config": { ".read": true, ".write": "auth != null" },
+    "ocupacao": {
+      ".read": true,
+      ".write": "auth != null",
+      "$sessao": {
+        "$cadeira": {
+          "$campo": { ".validate": "$campo === 'status' || $campo === 'extra' || $campo === 'extraNumber'" }
+        }
+      }
+    },
+    "seats": { ".read": "auth != null", ".write": "auth != null" },
+    "history": { ".read": "auth != null", ".write": "auth != null" },
+    "waitlist": { ".read": "auth != null", ".write": "auth != null" }
+  }
+}
