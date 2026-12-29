@@ -55,15 +55,13 @@ const Zap = (()=>{
     const varios = i.cadeiras.length > 1, nome = (i.nome||'').trim().split(/\s+/)[0];
     return `Olá${nome?', '+nome:''}! ${varios?'Seus ingressos':'Seu ingresso'} do Studio A\n\n*${i.show}*\n${quando(i.data, i.hora)}\n${varios?'Cadeiras':'Cadeira'}: *${i.cadeiras.map(c=>c.label).join(', ')}*\n\nAbra o link e mostre o QR Code na entrada. Não repasse: ele vale como ingresso.\n${url}`;
   }
-  const lista = nomes => nomes.length < 2 ? (nomes[0]||'') : nomes.slice(0,-1).join(', ')+' e '+nomes[nomes.length-1];
   function comunicado(d){
     const linhas = [
       d.dia && `*Dia:* ${dataBR(d.dia, true)}`, d.horario && `*Horário:* ${d.horario}`, d.local && `*Local:* ${d.local}`, d.limite && `*Limite:* ${d.limite} ingressos por aluno`
     ].filter(Boolean);
-    const t = (d.turmas||[]).map(x=>`*${x}*`);
-    return `Olá, famílias ${t.length > 1 ? 'das turmas' : 'da turma'} ${lista(t)}!\n\nVem aí a venda dos ingressos de *${d.show}* (${quando(d.data, d.hora)}).\n\n${linhas.join('\n')}${d.obs?'\n\n'+d.obs:''}\n\nEsperamos vocês!\nStudio A`;
+    return `Olá, famílias do Studio A!\n\nVem aí a venda dos ingressos de *${d.show}* (${quando(d.data, d.hora)}).\n\n${linhas.join('\n')}${d.obs?'\n\n'+d.obs:''}\n\nEsperamos vocês!\nStudio A`;
   }
-  // A saudação às turmas não serve para uma pessoa só.
+  // A saudação geral não serve para uma pessoa só.
   const paraAluno = (texto, nome)=> texto.replace(/^Olá, famílias .*$/m, ()=> `Olá! Mensagem para a família de *${nome}*.`);
   // Aviso de data estranha ('' = tudo certo). Datas em AAAA-MM-DD.
   function conferirDia(dia, sessao, hoje){
@@ -72,10 +70,10 @@ const Zap = (()=>{
     if(sessao && dia > sessao) return `${dataBR(dia, true)} é depois do espetáculo (${dataBR(sessao)}).`;
     return '';
   }
-  // Dança na sessão, mas nenhuma das turmas dele está entre as que vão receber no grupo.
-  function foraDosGrupos(sessao, escolhidas, alunos, turmas){
+  // Dança na sessão, mas nenhuma turma dele dança nela: não vê o aviso nos grupos das turmas.
+  function foraDosGrupos(sessao, alunos, turmas){
     const A = typeof Alunos !== 'undefined' ? Alunos : require('./alunos.js').Alunos;
-    return Object.keys(alunos).filter(id=> A.participa(alunos[id], sessao, turmas)['dança'] && !A.turmasDo(alunos[id]).some(t=>escolhidas.includes(t)))
+    return Object.keys(alunos).filter(id=> A.participa(alunos[id], sessao, turmas)['dança'] && A.participa(alunos[id], sessao, turmas).excecao)
       .sort((a,b)=> String(alunos[a].nome).localeCompare(String(alunos[b].nome), 'pt-BR'));
   }
   return { telefone, link, dataBR, quando, codificar, decodificar, qr, mensagemIngresso, comunicado, paraAluno, conferirDia, foraDosGrupos };
