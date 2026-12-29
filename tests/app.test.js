@@ -30,14 +30,14 @@ function boot(initial = {}, { deny = () => false, ok = () => true } = {}) {
   });
   const el = () => ({ classList:{ toggle(){}, add(){}, remove(){} }, style:{}, addEventListener(){}, remove(){}, setAttribute(){}, querySelector:() => null, innerHTML:'', textContent:'', src:'' });
   let authCb;
-  const ctx = { console:{ ...console, error(){} }, structuredClone, crypto:globalThis.crypto, Uint8Array, confirm:m => { confirms.push(m); return ok(m); }, setTimeout:() => 0, clearTimeout(){}, setInterval:() => 0, clearInterval(){},
+  const ctx = { console:{ ...console, error(){} }, structuredClone, crypto:globalThis.crypto, Uint8Array, confirm:m => { confirms.push(m); return ok(m); }, setTimeout:f => { queueMicrotask(f); return 0; }, clearTimeout(){}, setInterval:() => 0, clearInterval(){},
     requestAnimationFrame(){}, addEventListener(){}, navigator:{},
     document:{ getElementById:i => (nodes[i] ??= el()), querySelector:el, querySelectorAll:() => [], createElement:el, body:el() },
     firebase:{ initializeApp(){}, database:() => ({ ref }), auth:() => ({ onAuthStateChanged:f => { authCb = f; } }) },
     APP_CONFIG:{ firebase:{ apiKey:'x' }, emailjs:{ publicKey:'SUA_PUBLIC_KEY' } } };
   ctx.window = ctx;
   vm.createContext(ctx);
-  ['ocupacao.js', 'numeracao.js', 'sala-tela.js', 'alunos.js', 'alunos-tela.js', 'vendas.js', 'vendas-tela.js', 'portaria.js', 'portaria-tela.js'].forEach(f => vm.runInContext(read(f), ctx));
+  ['ocupacao.js', 'numeracao.js', 'sala-tela.js', 'alunos.js', 'alunos-tela.js', 'vendas.js', 'vendas-tela.js', 'portaria.js', 'portaria-tela.js', 'whatsapp.js', 'whatsapp-tela.js'].forEach(f => vm.runInContext(read(f), ctx));
   vm.runInContext(read('app.js').split('/* ---------- PWA')[0], ctx);
   const run = s => vm.runInContext(s, ctx);
   return { data, confirms, reads, nodes, run, get, login: () => authCb({ email:'equipe@x' }), logout: () => authCb(null) };

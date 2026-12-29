@@ -53,3 +53,8 @@ test('detecta que a cadeira mudou', () => {
 test('aluno nunca vai para a cópia pública', () => {
   assert.deepEqual(publicSeat(v('a', { alunoNome:'Ana', fora:['saldo'], autorizado:'X' })), { status:'vendido' });
 });
+test('trocar o telefone deixa o envio por WhatsApp pendente', () => {
+  const base = v('a', { telefone:'43 1', zapAt:5 });
+  assert.equal(Vendas.editar(base, { status:'vendido', nome:'M', telefone:'(43) 1', alunoId:'a' }).zapAt, 5);
+  assert.equal('zapAt' in Vendas.editar(base, { status:'vendido', nome:'M', telefone:'43 2', alunoId:'a' }), false);
+});

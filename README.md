@@ -16,6 +16,9 @@ assets/
   js/sala-tela.js      # Mapa da sala, trava da numeração e aviso de versão
   js/portaria.js       # Regras da portaria (família, sessão certa)
   js/portaria-tela.js  # Aba Check-in: câmera, resultado e envio sem internet
+  js/whatsapp.js       # Link do WhatsApp, ingresso dentro do link e textos
+  js/whatsapp-tela.js  # Envio do ingresso e comunicado de venda
+  js/ingresso.js       # Página ingresso.html, aberta pela família
   js/vendas.js         # Regras da venda por aluno (saldo, irmãos, exceções)
   js/vendas-tela.js    # Venda por aluno no Painel de Controle
   vendor/              # Leitor de Excel (read-excel-file, licença MIT)
@@ -51,7 +54,7 @@ Em **Configurações → Mapa da sala e numeração**, marque as cadeiras de alu
 
 ## Publicar uma versão nova
 
-Mude o número da versão em `versao.json` e em todos os `?v=` e `APP_VERSAO` do `index.html` (o teste acusa se algum ficar diferente). Quem estiver com o site aberto recebe um aviso para atualizar.
+Mude o número da versão em `versao.json` e em todos os `?v=` e `APP_VERSAO` do `index.html` e do `ingresso.html` (o teste acusa se algum ficar diferente). Quem estiver com o site aberto recebe um aviso para atualizar.
 
 ## Matrículas
 

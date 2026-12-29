@@ -60,6 +60,7 @@ const Vendas = (()=>{
     const base = vendida(atual) ? Object.assign({}, atual) : extra;
     const r = Object.assign({}, base, novo);
     if(A.norm(base.email) !== A.norm(r.email)){ delete r.emailSent; delete r.emailSentAt; }
+    if(digitos(base.telefone) !== digitos(r.telefone)) delete r.zapAt;
     if(!r.alunoId){ delete r.alunoId; delete r.alunoNome; }
     if(!r.alunoId || r.alunoId !== base.alunoId){
       if(!novo.fora) delete r.fora;

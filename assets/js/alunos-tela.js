@@ -39,6 +39,7 @@ function renderAlunos(){
       <button class="btn gold tiny" id="btnImportar" type="button">⬆️ Importar matrículas</button>
       <button class="btn ghost tiny" id="btnNovoAluno" type="button">+ Aluno</button>
       <button class="btn ghost tiny" id="btnNovaTurma" type="button">+ Turma</button>
+      <button class="btn ghost tiny" id="btnComunicado" type="button">💬 Comunicado de venda</button>
     </div>
     <div class="search-box" style="margin:14px 0 8px;"><input id="alunosBusca" aria-label="Buscar aluno ou responsável" placeholder="Buscar aluno ou responsável…" value="${escapeHtml(alunosBusca)}"/></div>
     <div class="alunos-filtros">
@@ -50,6 +51,7 @@ function renderAlunos(){
   const $ = id => document.getElementById(id);
   $('btnImportar').addEventListener('click', abrirImportacao);
   $('btnNovoAluno').addEventListener('click', ()=> abrirAluno(null));
+  $('btnComunicado').addEventListener('click', abrirComunicado);
   $('btnNovaTurma').addEventListener('click', ()=> abrirTurma(null));
   $('alunosBusca').addEventListener('input', e=>{ alunosBusca = e.target.value; desenharAlunos(); });
   $('soExcecoes').addEventListener('change', e=>{ alunosSoExcecoes = e.target.checked; desenharAlunos(); });
