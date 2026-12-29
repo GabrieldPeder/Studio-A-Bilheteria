@@ -6,7 +6,8 @@ const vm = require('node:vm');
 const path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '../assets/js', f), 'utf8');
 
-function boot(initial = {}, { deny = () => false } = {}) {
+function boot(initial = {}, { deny = () => false, ok = () => true } = {}) {
+  const confirms = [];
   const data = structuredClone(initial), reads = [], listeners = [], nodes = {};
   const parts = p => p.split('/').filter(Boolean);
   const get = p => parts(p).reduce((o, k) => o?.[k], data) ?? null;
@@ -21,24 +22,25 @@ function boot(initial = {}, { deny = () => false } = {}) {
     once: async () => { reads.push(p); check(p); return snap(p); },
     set: async v => { check(p); put(p, v); },
     remove: async () => { check(p); put(p, null); },
-    update: async u => { Object.keys(u).forEach(check); Object.entries(u).forEach(([k, v]) => put(k, v)); },
+    update: async u => { const at = k => p ? p + '/' + k : k; Object.keys(u).forEach(k => check(at(k))); Object.entries(u).forEach(([k, v]) => put(at(k), v)); },
+    transaction: async f => { check(p); const v = f(structuredClone(get(p))); if (v !== undefined) put(p, v); return { snapshot:snap(p) }; },
     push: async v => { check(p); put(p + '/k' + Math.random(), v); },
     on: (_, cb, err) => { reads.push(p); if (deny(p)) return err?.(new Error('PERMISSION_DENIED')); listeners.push([p, cb]); cb(snap(p)); },
     off() {}
   });
   const el = () => ({ classList:{ toggle(){}, add(){}, remove(){} }, style:{}, addEventListener(){}, querySelector:() => null, innerHTML:'', textContent:'', src:'' });
   let authCb;
-  const ctx = { console:{ ...console, error(){} }, structuredClone, setTimeout:() => 0, clearTimeout(){}, setInterval:() => 0, clearInterval(){},
+  const ctx = { console:{ ...console, error(){} }, structuredClone, crypto:globalThis.crypto, Uint8Array, confirm:m => { confirms.push(m); return ok(m); }, setTimeout:() => 0, clearTimeout(){}, setInterval:() => 0, clearInterval(){},
     requestAnimationFrame(){}, addEventListener(){}, navigator:{},
     document:{ getElementById:i => (nodes[i] ??= el()), querySelector:el, querySelectorAll:() => [], createElement:el, body:el() },
     firebase:{ initializeApp(){}, database:() => ({ ref }), auth:() => ({ onAuthStateChanged:f => { authCb = f; } }) },
     APP_CONFIG:{ firebase:{ apiKey:'x' }, emailjs:{ publicKey:'SUA_PUBLIC_KEY' } } };
   ctx.window = ctx;
   vm.createContext(ctx);
-  ['ocupacao.js', 'alunos.js', 'alunos-tela.js', 'vendas.js', 'vendas-tela.js'].forEach(f => vm.runInContext(read(f), ctx));
+  ['ocupacao.js', 'numeracao.js', 'sala-tela.js', 'alunos.js', 'alunos-tela.js', 'vendas.js', 'vendas-tela.js'].forEach(f => vm.runInContext(read(f), ctx));
   vm.runInContext(read('app.js').split('/* ---------- PWA')[0], ctx);
   const run = s => vm.runInContext(s, ctx);
-  return { data, reads, nodes, run, get, login: () => authCb({ email:'equipe@x' }), logout: () => authCb(null) };
+  return { data, confirms, reads, nodes, run, get, login: () => authCb({ email:'equipe@x' }), logout: () => authCb(null) };
 }
 const config = { _globalUnavailableMigrated:true, shows:[{ id:'w', name:'Wicked', sessions:[{ id:'s1', date:'2030-01-01', time:'20:00' }] }] };
 const maria = { status:'vendido', nome:'Maria', telefone:'999', email:'m@x.com', obs:'' };
@@ -85,16 +87,59 @@ test('gravação recusada devolve false e não grava pela metade', async () => {
   assert.equal(await a.run(`saveSeat('s1','A1',${JSON.stringify(maria)})`), false);
   assert.equal(a.get('seats/s1/A1'), null);
 });
-test('cadeira extra e check-in mantêm a cópia certa', async () => {
-  const a = boot({ config, seats:{ s1:{ B5:maria } } });
+test('Frozen: marcar cadeira como aluno sem querer não muda nenhum outro número', async () => {
+  const a = boot({ config });
+  await a.run('loadConfig()'); await a.run('travarNumeracao()'); a.run('renderSala = () => {}');
+  const antes = a.run(`JSON.stringify(ROOM_LAYOUT.map(f => seatDisplayLabel(f.row + 5)))`);
+  await a.run(`gravarCadeiras('s1', { A3:{ status:'aluno', nome:'' } }, { A3:null })`);
+  await a.run(`mudarCadeiraDaSala('A4', 'aluno')`); await a.run(`mudarCadeiraDaSala('B1', 'indisponivel')`);
+  assert.equal(a.run(`JSON.stringify(ROOM_LAYOUT.map(f => seatDisplayLabel(f.row + 5)))`), antes);
+  assert.equal(a.run(`effectiveSeatStatus({}, 'A4')`), 'aluno');
+  await a.run(`mudarCadeiraDaSala('A4', 'livre')`);
+  assert.equal(a.run(`seatDisplayLabel('A4')`), 'A4');
+  assert.equal(a.get('config/sala/A4'), null);
+});
+test('cadeira de aluno liberada ganha o próximo número', async () => {
+  const a = boot({ config });
+  await a.run('loadConfig()'); await a.run('travarNumeracao()');
+  assert.equal(a.get('config/numeracao/ultimo'), 240);
+  assert.equal(await a.run(`gravarCadeiras('s1', { A18:{ status:'livre', nome:'' } }, { A18:null })`), true);
+  assert.equal(a.run(`seatDisplayLabel('A18')`), 'A241');
+});
+test('primeira venda pede para travar; recusar não vende', async () => {
+  const venda = `gravarCadeiras('s1', { A1:${JSON.stringify(maria)} }, { A1:null })`;
+  const nao = boot({ config }, { ok:() => false });
+  await nao.run('loadConfig()');
+  assert.equal(await nao.run(venda), false); assert.equal(nao.get('seats/s1/A1'), null); assert.equal(nao.get('config/numeracao'), null);
+  const sim = boot({ config });
+  await sim.run('loadConfig()');
+  assert.equal(await sim.run(venda), true); assert.equal(sim.get('config/numeracao/ultimo'), 240);
+  assert.match(sim.get('seats/s1/A1').codigo, /^[A-Z2-9]{8}$/); assert.deepEqual(sim.get('ocupacao/s1/A1'), { status:'vendido' });
+});
+test('aba antiga salvando preço não apaga a numeração; configuração não lida não é gravada', async () => {
+  const a = boot({ config });
   await a.run('loadConfig()');
-  const n = await a.run(`markSeatAsExtra('s1','A19')`);
-  assert.deepEqual(a.get('ocupacao/s1/A19'), { status:'livre', extra:true, extraNumber:n });
-  await a.run(`unmarkSeatAsExtra('s1','A19')`);
-  assert.equal(a.get('ocupacao/s1/A19'), null);
-  await a.run(`handleScannedText('STUDIOA|s1-B5')`);
-  assert.equal(a.get('seats/s1/B5').checkin, true);
-  assert.deepEqual(a.get('ocupacao/s1/B5'), { status:'vendido' });
+  a.data.config.numeracao = { mapa:{ A1:1 }, ultimo:1 };
+  await a.run(`CONFIG.prices = { A1:50 }; saveConfig()`);
+  assert.equal(a.get('config/numeracao/ultimo'), 1); assert.equal(a.get('config/prices/A1'), 50);
+  const b = boot({ config }, { deny:p => p === 'config' });
+  await b.run('loadConfig()'); await b.run('saveConfig()');
+  assert.equal(b.get('config/shows/0/name'), 'Wicked');
+});
+test('check-in: código certo entra; antigo, adivinhado e liberado não; digitado funciona', async () => {
+  const novo = { ...maria, codigo:'K7QM2XPD' };
+  const a = boot({ config, seats:{ s1:{ B5:novo, B6:maria } } });
+  await a.run('loadConfig()');
+  const scan = async (t, d) => { await a.run(`handleScannedText(${JSON.stringify(t)}, ${!!d})`); return a.nodes.scanResult.innerHTML; };
+  assert.match(await scan('STUDIOA|s1-B5'), /não vale mais/);
+  assert.match(await scan('STUDIOA|s1-B5-AAAA2222'), /não vale mais/);
+  assert.equal(a.get('seats/s1/B5').checkin, undefined);
+  assert.match(await scan('k7qm-2xpd', true), /Entrada confirmada.*B22/);
+  assert.match(await scan('STUDIOA|s1-B5-K7QM2XPD'), /Já tinha dado entrada/);
+  assert.match(await scan('STUDIOA|s1-B6'), /Entrada confirmada/);
+  assert.match(await scan('STUDIOA|s1-C1-K7QM2XPD'), /não consta/);
+  assert.match(await scan('https://x'), /não é um ingresso/);
+  assert.equal(a.run(`qrTexto('s1','B5')`), 'STUDIOA|s1-B5-K7QM2XPD');
 });
 test('site público não contamina os dados da equipe; sair limpa a memória', async () => {
   const a = boot({ config, seats:{ s1:{ B5:maria } }, ocupacao:{ _atualizadoEm:1, s1:{ B5:{ status:'vendido' } } } });
