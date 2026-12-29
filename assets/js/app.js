@@ -842,8 +842,9 @@ function openBulkStatusModal(){
       });
       if(!await gravarCadeiras(currentSessionId, novas, antes)){ btn.disabled = false; return; }
       overlay.remove(); selectedSeats.clear();
-      showToast(ids.length + ' assento(s) atualizados');
       renderPainel();
+      if(ids.some(id=>!Vendas.vendida(antes[id]))) abrirVendaConcluida(currentSessionId, ids);
+      else showToast(ids.length + ' assento(s) atualizados');
       return;
     }
     const map = computeSeatNumberMap().map;
@@ -1016,6 +1017,7 @@ async function openSeatModal(seatId){
       <button class="btn ghost tiny" id="btnImprimir" type="button">🖨️ Imprimir ingresso</button>
       <button class="btn ghost tiny" id="btnEnviarEmail" type="button" ${data.email?'':'disabled title="Preencha e salve o e-mail primeiro"'}>${emailBtnLabel}</button>
     </div>
+    <div class="zap-acoes">${botaoZapIngresso(currentSessionId, seatId, 'zap tiny')}</div>
     ${group.length>1 ? `<p class="note" style="margin-top:-6px;">Este comprador também tem os assentos ${escapeHtml(group.filter(([id])=>id!==seatId).map(([id])=>seatDisplayLabel(id)).join(', '))} nesta sessão — o botão acima manda tudo junto, num único e-mail.</p>` : ''}
     ${groupAlreadySent ? `<p class="note" style="margin-top:-6px;">✅ E-mail já foi enviado para este comprador nesta sessão.</p>` : ''}
     <div class="checkin-box ${data.checkin?'in':''}">
@@ -1038,6 +1040,7 @@ async function openSeatModal(seatId){
 
   overlay.querySelector('#btnCancelar').addEventListener('click', ()=> overlay.remove());
   overlay.addEventListener('click', e=>{ if(e.target===overlay) overlay.remove(); });
+  overlay.addEventListener('click', e=>{ if(marcarZap(e)) overlay.remove(); });
   const btnLiberarAluno = overlay.querySelector('#btnLiberarAluno');
   if(btnLiberarAluno){
     btnLiberarAluno.addEventListener('click', async ()=>{
@@ -1273,9 +1276,9 @@ async function sendPendingEmailsForSession(sessionId){
   const { show, session } = found;
   const seats = SEATS_CACHE[sessionId] || {};
   const pending = Object.entries(seats).filter(([id,d]) =>
-    d && (d.status==='vendido' || d.status==='convidado') && d.email && d.email.trim() && !d.emailSent
+    d && (d.status==='vendido' || d.status==='convidado') && d.email && d.email.trim() && !d.emailSent && !d.zapAt
   );
-  if(!pending.length){ showToast('Nenhum e-mail pendente nesta sessão — todo mundo com e-mail salvo já recebeu.'); return; }
+  if(!pending.length){ showToast('Nenhum e-mail pendente nesta sessão — todo mundo com e-mail salvo já recebeu por e-mail ou WhatsApp.'); return; }
 
   // Agrupa por e-mail (normalizado) só pra saber quantos ENVIOS vão ser feitos (não quantos assentos).
   const byEmail = {};

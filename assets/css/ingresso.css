@@ -1,0 +1,17 @@
+*{box-sizing:border-box;}
+body{margin:0; background:#f4eef1; color:#21171d; font:16px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;}
+main{max-width:440px; margin:0 auto; padding:16px;}
+header{--c:#a80f52; background:var(--c); color:#fff; border-radius:16px; padding:20px; text-align:center;}
+.frozen{--c:#1f5277;} .wicked{--c:#1f5c38;} .rei{--c:#7a1f26;}
+header small{text-transform:uppercase; letter-spacing:.14em; font-size:12px;}
+header h1{font-size:25px; line-height:1.15; margin:6px 0 10px;} header p{margin:2px 0;}
+.dica{text-align:center; font-size:14.5px; color:#5b4d55; margin:16px 6px;}
+section{--c:#a80f52; background:#fff; border:1px solid #e3d8de; border-top:7px solid var(--c); border-radius:16px; padding:16px; margin:14px 0; text-align:center; break-inside:avoid;}
+.lugar small{display:block; color:#6d5d66;} .lugar b{font-size:44px; line-height:1.1; color:var(--c);}
+section img{display:block; width:100%; max-width:290px; margin:4px auto; image-rendering:pixelated;}
+.codigo{font:600 19px/1.2 ui-monospace,Menlo,Consolas,monospace; letter-spacing:.08em; margin:4px 0;}
+.cortesia{display:inline-block; margin:4px 0; padding:2px 12px; border-radius:20px; background:#efe4ea; font-size:14px;}
+.regra{color:#6d5d66; font-size:14px; margin:8px 0 0;}
+button{display:block; width:100%; min-height:52px; border:1px solid #cdbcc5; border-radius:12px; background:#fff; color:inherit; font:600 16px/1.2 inherit; font-family:inherit; cursor:pointer;}
+.aviso{text-align:center; padding:40px 16px;} .aviso h1{font-size:22px;}
+@media print{ body{background:#fff;} button,.dica{display:none;} header{color:#000; background:none; border:2px solid #000;} }

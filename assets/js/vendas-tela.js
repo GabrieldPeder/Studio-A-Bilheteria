@@ -1,6 +1,7 @@
 /* ---------- Venda por aluno (Painel de Controle) ---------- */
 let vendaAlunos = [];      // alunos da venda em andamento
 let vendaListenersSessoes = {};
+let gravandoCadeiras = 0;  // durante a própria gravação, as cadeiras escolhidas ficam ocupadas por nós mesmos
 const VENDA_LIMITE_PADRAO = 5;
 
 function limitePorAluno(){
@@ -216,7 +217,7 @@ function clicarCadeiraNaVenda(id, el){
 }
 // Tira da seleção as cadeiras que deixaram de estar livres.
 function conferirSelecaoDaVenda(seats){
-  if(!vendaAlunos.length) return;
+  if(!vendaAlunos.length || gravandoCadeiras) return;
   const map = computeSeatNumberMap().map;
   const perdidas = Array.from(selectedSeats).filter(id=> effectiveSeatStatus(seats, id) !== 'livre');
   if(!perdidas.length) return;
@@ -227,6 +228,11 @@ function conferirSelecaoDaVenda(seats){
 /* ----- Gravação ----- */
 // Grava várias cadeiras de uma vez (todas ou nenhuma), se nenhuma mudou desde que foi escolhida.
 async function gravarCadeiras(sessionId, novas, antes){
+  gravandoCadeiras++;
+  try{ return await gravarCadeirasAgora(sessionId, novas, antes); }
+  finally{ setTimeout(()=>{ gravandoCadeiras--; }, 0); } // depois de quem chamou limpar a seleção
+}
+async function gravarCadeirasAgora(sessionId, novas, antes){
   try{
     const ids = Object.keys(novas);
     const vendendo = ids.filter(id=> Vendas.vendida(novas[id]) && !Vendas.vendida(antes[id]));
@@ -276,7 +282,6 @@ function abrirFinalizacao(){
     <div class="field"><label for="vfTel">Telefone</label><input id="vfTel" type="tel"/></div>
     <div class="field"><label for="vfEmail">E-mail</label><input id="vfEmail" type="email"/></div>
     <div class="field"><label for="vfObs">Observação</label><input id="vfObs" placeholder="Forma de pagamento, combinado, etc."/></div>
-    <label class="va-enviar"><input type="checkbox" id="vfEnviar" checked/> Enviar os ingressos por e-mail agora</label>
     <div id="vfAvisos" aria-live="polite"></div>
     <div class="modal-actions" style="justify-content:flex-end;"><button class="btn ghost" type="button" data-fechar>Voltar</button><button class="btn gold" id="vfSalvar" type="button"></button></div>`, 520);
   preencherContato(o, { nome:'#vfNome', telefone:'#vfTel', email:'#vfEmail' }, vendaAlunos[0]);
@@ -318,12 +323,10 @@ function abrirFinalizacao(){
       });
     });
     if(!await gravarCadeiras(sessionId, novas, antes)){ salvar.disabled = false; return; }
-    const email = v('#vfEmail'), enviar = o.querySelector('#vfEnviar').checked, nome = v('#vfNome');
     o.remove();
     vendaAlunos = []; selectedSeats.clear();
-    showToast(`${itens.length} ${itens.length===1?'ingresso vendido':'ingressos vendidos'}`);
     renderPainel();
-    if(email && enviar) await sendTicketEmail({ seatId:itens[0].seat, show, session, nome, email, status:novas[itens[0].seat].status });
+    abrirVendaConcluida(sessionId, itens.map(x=>x.seat));
   });
 }
 

@@ -437,3 +437,12 @@
 
   .va-item2{grid-template-columns:52px minmax(0,1fr);}
   #bsAluno small.al-aviso{display:block; margin-top:6px; color:#f0c419; font-size:12px;}
+
+  /* ---------- WhatsApp ---------- */
+  a.btn{display:inline-flex; align-items:center; justify-content:center; text-decoration:none; text-align:center;}
+  .btn.zap{background:#128c4b; border-color:#128c4b; color:#fff;} .btn.zap:hover{background:#0f7a41;}
+  .zap-acoes{display:grid; gap:10px; margin:14px 0;} .zap-sem{font-size:12px;}
+  #cmTexto{width:100%; line-height:1.45;} #cmEnvios .found-item{align-items:center;}
+  .cm-botoes{display:flex; gap:8px; flex:none;} .cm-ok{color:#8fe0b0;}
+  .field .al-turmas label{white-space:nowrap; text-transform:none;} .field .al-turmas input{flex:none; width:17px; min-width:17px; padding:0;}
+  .al-modal .pt-h{font-family:'Work Sans',sans-serif; font-size:15px; margin:20px 0 8px;}
