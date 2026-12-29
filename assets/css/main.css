@@ -450,3 +450,8 @@
   #cmData:empty{display:none;}
   #cmRefazer[hidden]{display:none;} #cmRefazer{margin-top:8px;}
   .cm-fora{margin-top:14px; font-size:13.5px;} .cm-fora summary{cursor:pointer; color:var(--pink-soft); padding:8px 0;}
+
+  /* Barras de rolagem e controles do navegador no tema escuro */
+  :root{color-scheme:dark;}
+  .modal, .va-lista, .va-itens, .al-rolagem{scrollbar-width:thin; scrollbar-color:#5a4552 transparent;}
+  .status-choices{flex-wrap:wrap;}

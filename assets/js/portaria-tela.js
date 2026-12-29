@@ -90,13 +90,16 @@ function renderCheckin(){
   $('ptBusca').addEventListener('input', ptBuscar);
   $('ptBusca').addEventListener('keydown', e=>{
     if(e.key !== 'Enter') return;
-    const lido = Numeracao.lerIngresso(e.target.value);
-    if(lido){ prepararSom(); portariaLer(e.target.value, true); }
+    // Um resultado só: abre. Sem nenhum: tenta como código (um nome de 8 letras também parece código).
+    const achados = $('ptAchados').querySelectorAll('button');
+    if(achados.length === 1) achados[0].click();
+    else if(!achados.length && Numeracao.lerIngresso(e.target.value)){ prepararSom(); portariaLer(e.target.value, true); }
   });
   $('ptAchados').addEventListener('click', e=>{
-    const b = e.target.closest('[data-cadeira]');
+    const b = e.target.closest('button');
     if(!b) return;
     prepararSom();
+    if(b.dataset.codigo){ portariaLer(b.dataset.codigo, true); return; }
     const seats = SEATS_CACHE[ptSessao]||{}, grupo = Portaria.familia(b.dataset.cadeira, seats);
     mostrarFamilia({ cadeira:b.dataset.cadeira, grupo, faltam:grupo.filter(id=>!seats[id].checkin) }, true);
   });
@@ -139,10 +142,13 @@ function ptDesenharRegistro(){
   box.innerHTML = ptRegistro.length ? `<h3 class="pt-h">Últimas entradas</h3><div class="found-list">${ptRegistro.slice(0,12).map((r,i)=>`<div class="found-item"><span>${r.hora} — <b>${escapeHtml(r.nome)}</b><br/><small>${escapeHtml(r.cadeiras)}</small></span><button class="btn ghost tiny" type="button" data-desfazer="${i}">Desfazer</button></div>`).join('')}</div>` : '';
 }
 function ptBuscar(){
-  const t = Alunos.norm(document.getElementById('ptBusca').value), box = document.getElementById('ptAchados');
+  const digitado = document.getElementById('ptBusca').value, t = Alunos.norm(digitado), box = document.getElementById('ptAchados');
   const seats = SEATS_CACHE[ptSessao]||{}, vistos = new Set(), linhas = [];
   box.hidden = t.length < 2;
   if(box.hidden) return;
+  const lido = Numeracao.lerIngresso(digitado), codigo = lido && !lido.sessao ? lido.codigo : '';
+  const dono = codigo && Object.keys(seats).find(id=> Vendas.vendida(seats[id]) && seats[id].codigo === codigo);
+  if(dono) linhas.push(`<button type="button" class="va-opcao" data-codigo="${codigo}"><span><b>${escapeHtml(seats[dono].nome||'Sem nome')}</b><small>${escapeHtml(ptCadeiras([dono]))} · código ${Numeracao.formatar(codigo)}</small></span><span>${seats[dono].checkin?'já entrou':'abrir'}</span></button>`);
   Object.keys(seats).forEach(id=>{
     const d = seats[id];
     if(vistos.has(id) || !Vendas.vendida(d) || !Alunos.norm((d.nome||'')+' '+(d.alunoNome||'')).includes(t)) return;
@@ -150,7 +156,8 @@ function ptBuscar(){
     const dentro = g.filter(x=>seats[x].checkin).length, alunos = [...new Set(g.map(x=>seats[x].alunoNome).filter(Boolean))].join(', ');
     linhas.push(`<button type="button" class="va-opcao" data-cadeira="${id}"><span><b>${escapeHtml(d.nome||'Sem nome')}</b><small>${escapeHtml(ptCadeiras(g))}${alunos?' · aluno: '+escapeHtml(alunos):''}</small></span><span>${dentro} de ${g.length}</span></button>`);
   });
-  box.innerHTML = linhas.slice(0,20).join('') || '<p class="note">Ninguém com esse nome nesta sessão.</p>';
+  if(!linhas.length && codigo) linhas.push(`<button type="button" class="va-opcao" data-codigo="${codigo}"><span><b>Conferir o código ${Numeracao.formatar(codigo)}</b><small>Não está nesta sessão. Toque para ver de qual é.</small></span></button>`);
+  box.innerHTML = linhas.slice(0,20).join('') || `<p class="note">${/\d/.test(digitado) ? 'Nada encontrado. O código tem 8 letras e números, como K7QM-2XPD.' : 'Ninguém com esse nome nesta sessão.'}</p>`;
 }
 function ptCadeiras(ids){ const { map } = computeSeatNumberMap(); return ids.map(id=>seatDisplayLabel(id, map)).join(', '); }
 
