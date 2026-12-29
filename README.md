@@ -14,6 +14,8 @@ assets/
   js/alunos-tela.js    # Aba Alunos
   js/numeracao.js      # Numeração das cadeiras e código dos ingressos
   js/sala-tela.js      # Mapa da sala, trava da numeração e aviso de versão
+  js/portaria.js       # Regras da portaria (família, sessão certa)
+  js/portaria-tela.js  # Aba Check-in: câmera, resultado e envio sem internet
   js/vendas.js         # Regras da venda por aluno (saldo, irmãos, exceções)
   js/vendas-tela.js    # Venda por aluno no Painel de Controle
   vendor/              # Leitor de Excel (read-excel-file, licença MIT)
