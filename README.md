@@ -12,6 +12,8 @@ assets/
   js/ocupacao.js       # Cópia pública do mapa, sem dados de compradores
   js/alunos.js         # Regras do cadastro de alunos e leitura da planilha
   js/alunos-tela.js    # Aba Alunos
+  js/vendas.js         # Regras da venda por aluno (saldo, irmãos, exceções)
+  js/vendas-tela.js    # Venda por aluno no Painel de Controle
   vendor/              # Leitor de Excel (read-excel-file, licença MIT)
   js/app.js            # Regras da bilheteria, Firebase, check-in e geração de PDF
 ```

@@ -57,13 +57,18 @@ function renderAlunos(){
   $('alunosTabela').addEventListener('click', cliqueAlunos);
   $('alunosTabela').addEventListener('change', mudancaAlunos);
 
+  ouvirAlunos();
+}
+// Usado pela aba Alunos e pelo Painel (venda por aluno). Chamar de novo não repete a leitura.
+function ouvirAlunos(){
+  if(alunosRefs.length) return;
   const chegou = {};
   const ouvir = (no, guardar)=>{
     const ref = db.ref(no);
-    const cb = snap=>{ guardar(snap.val() || {}); chegou[no] = true; if(chegou.turmas && chegou.alunos) desenharAlunos(); };
+    const cb = snap=>{ guardar(snap.val() || {}); chegou[no] = true; if(chegou.turmas && chegou.alunos){ desenharAlunos(); desenharVenda(); } };
     alunosRefs.push([ref, cb]);
     ref.on('value', cb, ()=>{
-      const box = $('alunosTabela');
+      const box = document.getElementById('alunosTabela');
       if(box) box.innerHTML = '<div class="empty">O Firebase recusou a leitura dos alunos. Publique as regras de <code>database.rules.json</code> e abra esta aba de novo.</div>';
     });
   };

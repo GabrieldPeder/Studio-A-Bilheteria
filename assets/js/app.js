@@ -12,7 +12,7 @@ if(FIREBASE_READY){
     currentUser = user;
     updateAuthStatus();
     if(user) onStaffReady();
-    else { SEATS_CACHE = {}; reportCache = {}; limparAlunos(); } // dados de compradores não ficam na memória após sair
+    else { SEATS_CACHE = {}; reportCache = {}; limparAlunos(); pararVendas(); } // dados de compradores não ficam na memória após sair
     if(currentTab!=='publico'){ switchTab(currentTab); }
   });
 }
@@ -677,6 +677,7 @@ async function renderPainel(){
   content.innerHTML = `<div class="panel">
     <h2>Painel de Controle — venda por atendente</h2>
     ${showSessionSelector()}
+    <div id="vendaAlunoArea"></div>
     <div class="row" style="margin-top:8px;">
       <button class="btn ghost tiny" id="btnImprimirLote" type="button">🖨️ Imprimir ingressos vendidos/convidados desta sessão</button>
       <button class="btn ghost tiny" id="btnEnviarLote" type="button">📧 Enviar e-mails pendentes desta sessão</button>
@@ -687,7 +688,7 @@ async function renderPainel(){
     <div id="selectionToolbar"></div>
     <div id="sessionOverviewArea"></div>
     <div class="search-box" style="margin-top:14px;">
-      <input id="buscaComprador" placeholder="Buscar por nome do comprador nesta sessão…" />
+      <input id="buscaComprador" placeholder="Buscar por comprador ou aluno nesta sessão…" />
       <button class="btn ghost tiny" id="btnBuscar">Buscar</button>
     </div>
     <div id="foundResults"></div>
@@ -716,12 +717,13 @@ async function renderPainel(){
   });
   document.getElementById('btnToggleSelection').addEventListener('click', ()=>{
     selectionMode = !selectionMode;
-    if(!selectionMode) selectedSeats.clear();
+    selectedSeats.clear(); vendaAlunos = [];
     renderPainel();
   });
   document.getElementById('btnBuscar').addEventListener('click', doSearch);
   document.getElementById('buscaComprador').addEventListener('keydown', e=>{ if(e.key==='Enter') doSearch(); });
   renderSelectionToolbar();
+  montarVenda();
 
   if(!currentSessionId){
     detachLiveSeats();
@@ -733,6 +735,7 @@ async function renderPainel(){
     if(currentTab!=='painel') return;
     const mapArea = document.getElementById('mapArea');
     if(!mapArea) return;
+    conferirSelecaoDaVenda(seats);
     const foundNow = findShowAndSession(currentSessionId);
     const overview = document.getElementById('sessionOverviewArea');
     if(overview) overview.innerHTML = renderSessionOverview(seats, foundNow);
@@ -753,9 +756,11 @@ async function renderPainel(){
     }
     document.querySelectorAll('#mapArea .seat[data-seat]').forEach(el=>{
       const id = el.dataset.seat;
-      if(selectionMode && selectedSeats.has(id)) el.classList.add('selected');
+      if((selectionMode || vendaAlunos.length) && selectedSeats.has(id)) el.classList.add('selected');
       el.addEventListener('click', ()=>{
-        if(selectionMode){
+        if(vendaAlunos.length){
+          clicarCadeiraNaVenda(id, el);
+        } else if(selectionMode){
           if(selectedSeats.has(id)){ selectedSeats.delete(id); el.classList.remove('selected'); }
           else { selectedSeats.add(id); el.classList.add('selected'); }
           renderSelectionToolbar();
@@ -764,7 +769,9 @@ async function renderPainel(){
         }
       });
     });
+    desenharVenda();
   });
+  acompanharVendas();
 }
 
 function renderSelectionToolbar(){
@@ -808,6 +815,7 @@ function openBulkStatusModal(){
     <div id="bulkBuyerFields" style="display:none;">
       <p class="note" style="margin-top:-2px;">Os mesmos dados serão aplicados a todos os ingressos selecionados.</p>
       <div class="field"><label>Nome do comprador</label><input id="bsNome" placeholder="Ex: Maria Silva"/></div>
+      <div class="field"><label>Aluno</label><div id="bsAluno"></div></div>
       <div class="field"><label>Telefone</label><input id="bsTel" placeholder="(00) 00000-0000"/></div>
       <div class="field"><label>E-mail</label><input id="bsEmail" type="email" placeholder="nome@exemplo.com"/></div>
       <div class="field"><label>Observação</label><textarea id="bsObs" rows="2" placeholder="Opcional"></textarea></div>
@@ -821,6 +829,11 @@ function openBulkStatusModal(){
   document.body.appendChild(overlay);
   const buyerFields = overlay.querySelector('#bulkBuyerFields');
   const note = overlay.querySelector('#bulkStatusNote');
+  const antes = {};
+  ids.forEach(id=>{ const d = (SEATS_CACHE[currentSessionId]||{})[id]; antes[id] = d ? Object.assign({}, d) : null; });
+  const ignorar = new Set(ids.map(id=>currentSessionId+'/'+id));
+  const campoAluno = montarCampoAluno(overlay.querySelector('#bsAluno'), { ignorar,
+    aoEscolher: id=> preencherContato(overlay, { nome:'#bsNome', telefone:'#bsTel', email:'#bsEmail' }, id) });
   overlay.querySelectorAll('input[name="bulkSt"]').forEach(r=>r.addEventListener('change', ()=>{
     buyerFields.style.display = r.checked && (r.value==='vendido' || r.value==='convidado') ? 'block' : 'none';
     const st = overlay.querySelector('input[name="bulkSt"]:checked').value;
@@ -845,6 +858,21 @@ function openBulkStatusModal(){
     const now = Date.now();
     const by = currentUser ? currentUser.email : '?';
     // Grava assento por assento e, se algo falhar, mostra o erro real do Firebase.
+    if(status==='vendido' || status==='convidado'){
+      const aluno = campoAluno.valor();
+      const itens = Vendas.foraDaRegra(ids.map(id=>({ seat:id, alunoId:aluno.alunoId, cortesia:status==='convidado' })), contextoVenda(ignorar));
+      const novas = {};
+      itens.forEach(x=>{
+        // Sem aluno escolhido aqui, cada cadeira mantém o que já tinha.
+        novas[x.seat] = Vendas.editar(antes[x.seat], Object.assign({status,nome,telefone,email,obs}, aluno.alunoId ? Object.assign({fora:x.fora}, aluno) : {}));
+      });
+      for(const id of ids.filter(isGlobalUnavailable)) await setGlobalUnavailable(id, false);
+      if(!await gravarCadeiras(currentSessionId, novas, antes)){ btn.disabled = false; return; }
+      overlay.remove(); selectedSeats.clear();
+      showToast(ids.length + ' assento(s) atualizados');
+      renderPainel();
+      return;
+    }
     try{
       await Promise.all(ids.map(async (id)=>{
         if(status === 'indisponivel'){
@@ -858,11 +886,10 @@ function openBulkStatusModal(){
         const existing = (SEATS_CACHE[currentSessionId] && SEATS_CACHE[currentSessionId][id]) || {};
         const extraFields = existing.extra ? { extra:true, extraNumber:existing.extraNumber } : {};
         let data = null;
-        if(status==='vendido' || status==='convidado') data = Object.assign({status,nome,telefone,email,obs}, extraFields);
-        else if(status==='aluno') data = Object.assign({status:'aluno',nome:'',telefone:'',email:'',obs:''}, extraFields);
+        if(status==='aluno') data = Object.assign({status:'aluno',nome:'',telefone:'',email:'',obs:''}, extraFields);
         else if(existing.extra || status!==defaultStatusFor(id)) data = Object.assign({status:'livre',nome:'',telefone:'',email:'',obs:''}, extraFields);
         await writeSeat(currentSessionId, id, data);
-        await logHistory(currentSessionId, id, { status, nome: (status==='vendido'||status==='convidado')?nome:'', at: now, by });
+        await logHistory(currentSessionId, id, { status, nome:'', at: now, by });
       }));
       reportCache = {};
       overlay.remove();
@@ -965,11 +992,11 @@ async function doSearch(){
   const seats = SEATS_CACHE[currentSessionId] || {};
   const box = document.getElementById('foundResults');
   if(!term){ box.innerHTML=''; return; }
-  const results = Object.entries(seats).filter(([id,d]) => d.nome && d.nome.toLowerCase().includes(term));
+  const results = Object.entries(seats).filter(([id,d]) => ((d.nome||'')+' '+(d.alunoNome||'')).toLowerCase().includes(term));
   if(!results.length){ box.innerHTML = '<div class="empty">Nenhum comprador encontrado nesta sessão.</div>'; return; }
   const numberMap = computeSeatNumberMap(seats).map;
   box.innerHTML = '<div class="found-list">' + results.map(([id,d])=>
-    `<div class="found-item"><span>Assento <b>${escapeHtml(seatDisplayLabel(id, numberMap))}</b> — ${escapeHtml(d.nome)} ${d.telefone?('· '+escapeHtml(d.telefone)):''}</span><span class="badge ${d.status}">${statusLabel(d.status)}</span></div>`
+    `<div class="found-item"><span>Assento <b>${escapeHtml(seatDisplayLabel(id, numberMap))}</b> — ${escapeHtml(d.nome)}${d.alunoNome?' (aluno: '+escapeHtml(d.alunoNome)+')':''} ${d.telefone?('· '+escapeHtml(d.telefone)):''}</span><span class="badge ${d.status}">${statusLabel(d.status)}</span></div>`
   ).join('') + '</div>';
 }
 
@@ -1006,6 +1033,7 @@ async function openSeatModal(seatId){
       <label><input type="radio" name="st" value="aluno" ${data.status==='aluno'?'checked':''}><span>Aluno</span></label>
     </div>
     <div class="field"><label>Nome do comprador</label><input id="fNome" value="${escapeHtml(data.nome)}" placeholder="Ex: Maria Silva"/></div>
+    <div class="field"><label>Aluno a quem pertence o ingresso</label><div id="fAluno"></div></div>
     <div class="field"><label>Telefone</label><input id="fTel" value="${escapeHtml(data.telefone)}" placeholder="(00) 00000-0000"/></div>
     <div class="field"><label>E-mail (para enviar o ingresso)</label><input id="fEmail" type="email" value="${escapeHtml(data.email||'')}" placeholder="nome@exemplo.com"/></div>
     <div class="field"><label>Observação</label><textarea id="fObs" rows="2" placeholder="Combinado, forma de pagamento, etc.">${escapeHtml(data.obs)}</textarea></div>
@@ -1030,6 +1058,10 @@ async function openSeatModal(seatId){
     </div>
   </div>`;
   document.body.appendChild(overlay);
+  const antes = seats[seatId] ? Object.assign({}, seats[seatId]) : null;
+  const ignorar = new Set([currentSessionId+'/'+seatId]);
+  const campoAluno = montarCampoAluno(overlay.querySelector('#fAluno'), { alunoId:data.alunoId, alunoNome:data.alunoNome, ignorar,
+    aoEscolher: id=> preencherContato(overlay, { nome:'#fNome', telefone:'#fTel', email:'#fEmail' }, id) });
 
   overlay.querySelector('#btnCancelar').addEventListener('click', ()=> overlay.remove());
   overlay.addEventListener('click', e=>{ if(e.target===overlay) overlay.remove(); });
@@ -1077,13 +1109,19 @@ async function openSeatModal(seatId){
     const telefone = overlay.querySelector('#fTel').value.trim();
     const email = overlay.querySelector('#fEmail').value.trim();
     const obs = overlay.querySelector('#fObs').value.trim();
-    // Se esta é uma cadeira "extra", o número fixo dela (extra/extraNumber) tem que sobreviver ao
-    // salvar — senão, vender ou mudar o status dela apagaria a marcação e embaralharia a numeração.
-    const extraFields = data.extra ? { extra:true, extraNumber:data.extraNumber } : {};
-    const novo = (!data.extra && status === defaultStatusFor(seatId))
-      ? null
-      : Object.assign({ status, nome, telefone, email, obs }, extraFields);
-    if(!await saveSeat(currentSessionId, seatId, novo)) return; // mantém o formulário aberto para tentar de novo
+    const aluno = campoAluno.valor();
+    if(aluno.alunoId && aluno.alunoId !== (antes||{}).alunoId && status!=='vendido' && status!=='convidado'){ showToast('Para ligar a um aluno, marque Vendido ou Convidado'); return; }
+    if(status==='indisponivel'){ if(!await saveSeat(currentSessionId, seatId, { status })) return; }
+    else {
+      // Vendas.editar preserva o que não foi editado: check-in, e-mail enviado e número de cadeira extra.
+      const mesmoAluno = !!antes && antes.alunoId === aluno.alunoId;
+      const [item] = Vendas.foraDaRegra([{ seat:seatId, alunoId:aluno.alunoId, cortesia:status==='convidado' }], contextoVenda(ignorar));
+      const novo = (!data.extra && status === defaultStatusFor(seatId))
+        ? null
+        : Vendas.editar(antes, Object.assign({ status, nome, telefone, email, obs }, aluno, mesmoAluno ? {} : { fora:item.fora }));
+      if(isGlobalUnavailable(seatId)) await setGlobalUnavailable(seatId, false);
+      if(!await gravarCadeiras(currentSessionId, { [seatId]:novo }, { [seatId]:antes })) return; // mantém o formulário aberto
+    }
     overlay.remove();
     showToast('Assento atualizado');
   });
@@ -1578,6 +1616,12 @@ function renderConfig(){
   </div>
 
   <div class="panel">
+    <h2>Limite de ingressos por aluno</h2>
+    <div class="row"><div class="field"><label for="limiteAluno">Ingressos por aluno</label><input id="limiteAluno" type="number" min="1" step="1" value="${limitePorAluno()}"/></div></div>
+    <p class="note">Vale para a soma de todas as sessões cadastradas. Cortesias não contam. O sistema avisa quando passa, mas não impede a venda.</p>
+  </div>
+
+  <div class="panel">
     <h2>Preço por assento</h2>
     <p class="note" style="margin-top:-6px;">Clique nos assentos pra selecionar (pode marcar vários de uma vez) e defina o preço deles juntos. O número dentro do assento é o preço já definido (arredondado).</p>
     <div id="priceMapArea">${renderPriceMap()}</div>
@@ -1598,6 +1642,11 @@ function renderConfig(){
   attachPriceMapHandlers();
   updatePriceSelCount();
   attachRoomLayoutHandlers();
+  document.getElementById('limiteAluno').addEventListener('change', async e=>{
+    const n = parseInt(e.target.value, 10);
+    if(!(n > 0)){ showToast('Digite um número maior que zero'); e.target.value = limitePorAluno(); return; }
+    CONFIG.limitePorAluno = n; await saveConfig(); showToast('Limite atualizado');
+  });
 
   document.getElementById('btnApplyPrice').addEventListener('click', async ()=>{
     const v = parseFloat(document.getElementById('bulkPriceInput').value.replace(',','.'));
@@ -1999,9 +2048,9 @@ function addCheckinLog(seatId, found, seat, kind){
 
 function switchTab(tab){
   if(currentTab==='checkin' && tab!=='checkin'){ stopScanner(); }
-  if(currentTab==='alunos' && tab!=='alunos'){ detachAlunos(); }
+  if((currentTab==='alunos' || currentTab==='painel') && tab!==currentTab){ detachAlunos(); }
   if(currentTab==='publico' && tab!=='publico'){ stopCountdown(); }
-  if(currentTab==='painel' && tab!=='painel'){ selectionMode = false; selectedSeats.clear(); }
+  if(currentTab==='painel' && tab!=='painel'){ selectionMode = false; selectedSeats.clear(); pararVendas(); }
   currentTab = tab;
   document.querySelectorAll('nav.tabs button').forEach(b=> b.classList.toggle('active', b.dataset.tab===tab));
   if(tab==='painel') renderPainel();
